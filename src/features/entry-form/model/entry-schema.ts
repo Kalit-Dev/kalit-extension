@@ -15,5 +15,7 @@ export const schema = z.object({
   /** v0.9: base32 kalit yoki otpauth:// havola (qurilmaga xom baytlar bo'lib ketadi; formada saqlanmaydi). */
   totp: z.string(),
   clearTotp: z.boolean(),
+  /** v0.12 (faqat web): autofill'da qurilma tasdig'i so'ralsin. */
+  fillConfirm: z.boolean(),
 });
 export type Values = z.infer<typeof schema>;

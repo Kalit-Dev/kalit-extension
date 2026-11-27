@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { useDevice } from "@/entities/device";
 import { EntryAvatar, isSecret } from "@/entities/entry";
 import { bytesToBase64 } from "@/shared/api/device/backup";
-import { toOrigin } from "@/shared/lib/domain";
+import { siteOf, toOrigin } from "@/shared/lib/domain";
 import { describeError } from "@/shared/lib/errors";
 import { parseTotpInput, TotpInputError } from "@/shared/lib/totp";
 import { Badge } from "@/shared/ui/badge";
@@ -18,6 +18,8 @@ import { Input } from "@/shared/ui/input";
 import { Segmented } from "@/shared/ui/segmented";
 import { DEFAULT_GENERATOR, generatorError, generatorParams, type GeneratorSettings } from "../model/generator-options";
 import { schema, type Values } from "../model/entry-schema";
+import { fillConfirmBlock, planUpdates } from "../model/fill-confirm";
+import { FillConfirmField } from "./fill-confirm-field";
 import { NoteField } from "./note-field";
 import { PasswordSection } from "./password-section";
 import { TotpField } from "./totp-field";
@@ -34,6 +36,7 @@ export function EntryForm({ onClose }: { onClose: () => void }) {
   const entry = useDevice((s) => s.entries.find((e) => e.id === id));
   const addEntry = useDevice((s) => s.addEntry);
   const updateEntry = useDevice((s) => s.updateEntry);
+  const firmware = useDevice((s) => s.status?.firmware);
 
   const form = useForm<Values>({
     resolver: zodResolver(schema),
@@ -48,6 +51,7 @@ export function EntryForm({ onClose }: { onClose: () => void }) {
       clearNote: false,
       totp: "",
       clearTotp: false,
+      fillConfirm: entry?.fillConfirm !== false,
     },
   });
   /** Tahrirlashda mavjud TOTP bor: "o'rnatilgan" holat, "Almashtirish" bosilsa kiritish maydoni ochiladi. */
@@ -58,6 +62,10 @@ export function EntryForm({ onClose }: { onClose: () => void }) {
   const secret = kind === "secret";
   const totpInstalled = editing && !!entry?.hasTotp;
   const showTotpInput = !totpInstalled || replacingTotp;
+  const url = form.watch("url");
+  const confirmBlock = fillConfirmBlock(firmware, editing ? (entry?.site ?? "") : (siteOf(toOrigin(url) ?? "") ?? ""));
+  // Bloklanganda saqlangan holat ko'rsatiladi (yangi yozuvda — belgilangan): hech narsa yuborilmaydi.
+  const confirmChecked = confirmBlock ? entry?.fillConfirm !== false : form.watch("fillConfirm");
 
   if (editing && !entry) {
     return (
@@ -102,11 +110,24 @@ export function EntryForm({ onClose }: { onClose: () => void }) {
         else if (v.note !== "") patch.note = v.note;
         if (totp) patch.totp = totp;
         else if (v.clearTotp && totpInstalled) patch.totp = ""; // bo'sh = TOTP'ni o'chirish
-        if (Object.keys(patch).length === 0) {
+        const wasConfirm = entry.fillConfirm !== false;
+        const wantsConfirm = isSecret(entry) || confirmBlock ? wasConfirm : v.fillConfirm;
+        const steps = planUpdates(patch, wasConfirm, wantsConfirm);
+        if (steps.length === 0) {
           onClose();
           return;
         }
-        await updateEntry(entry.id, patch);
+        // Ketma-ket: har bir so'rov qurilmada alohida tasdiqlanadi; rad etilsa keyingisi yuborilmaydi.
+        for (const step of steps) {
+          await updateEntry(entry.id, step);
+          // Saqlangan maydonlar formadan olinadi: keyingi so'rov rad etilsa, qayta saqlash faqat qolganini yuboradi.
+          form.setValue("password", "");
+          form.setValue("note", "");
+          form.setValue("clearNote", false);
+          form.setValue("totp", "");
+          form.setValue("clearTotp", false);
+          setReplacingTotp(false);
+        }
       } else if (v.kind === "secret") {
         if (!v.title) {
           form.setError("title", { message: "Nom kiriting" });
@@ -154,6 +175,7 @@ export function EntryForm({ onClose }: { onClose: () => void }) {
           origin,
           username: v.username,
           title: v.title || undefined,
+          ...(!confirmBlock && !v.fillConfirm ? { fillConfirm: false } : {}),
           ...(v.note ? { note: v.note } : {}),
           ...(totp ? { totp } : {}),
           ...(v.mode === "manual" ? { password: v.password } : generatorParams(gen)),
@@ -230,6 +252,14 @@ export function EntryForm({ onClose }: { onClose: () => void }) {
         )}
 
         <PasswordSection form={form} editing={editing} gen={gen} onGen={setGen} />
+
+        {!secret && (
+          <FillConfirmField
+            checked={confirmChecked}
+            block={confirmBlock}
+            onChange={(c) => form.setValue("fillConfirm", c)}
+          />
+        )}
 
         <div className="overflow-hidden rounded-xl border">
           <NoteField form={form} entry={entry} />

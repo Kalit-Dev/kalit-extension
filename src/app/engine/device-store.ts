@@ -93,8 +93,11 @@ interface DeviceStore {
     onProgress?: (p: BackupProgress) => void,
   ): Promise<{ added: number; skipped: number }>;
   changeMaster(oldPassword: string, newPassword: string): Promise<void>;
-  /** `totp`: base64 urug'; "" = TOTP'ni o'chirish. */
-  updateEntry(id: string, patch: { title?: string; username?: string; password?: string; note?: string; totp?: string }): Promise<EntryMeta>;
+  /** `totp`: base64 urug'; "" = TOTP'ni o'chirish. v0.12: `fillConfirm: false` boshqa maydonsiz yuboriladi. */
+  updateEntry(
+    id: string,
+    patch: { title?: string; username?: string; password?: string; note?: string; totp?: string; fillConfirm?: boolean },
+  ): Promise<EntryMeta>;
   listHosts(): Promise<HostInfo[]>;
   revokeHost(slot: number): Promise<void>;
 }
