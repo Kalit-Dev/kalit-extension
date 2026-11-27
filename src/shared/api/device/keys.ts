@@ -2,8 +2,9 @@ import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import { kvGet, kvRemove, kvSet } from "@/shared/lib/kv";
 import { generateKeyPair, keyPairFromPrivate, type KeyPair } from "./noise";
 
-// Host maxfiy kaliti chrome.storage.local'da (diskda) turadi — har parol harakati baribir
-// qurilma tugmasi bilan tasdiqlanadi. Keyingi qadam: non-extractable WebCrypto kalit.
+// Host maxfiy kaliti chrome.storage.local'da (diskda) turadi. Tasdiqli amallar qurilma tugmasini talab qiladi, bitta
+// istisno bilan (v0.12): vault ochiq turganda o'g'irlangan kalit autofill tasdig'i o'chirilgan yozuvlar parolini
+// tugmasiz (3 soniyada bittadan) olishi mumkin. Keyingi qadam: non-extractable WebCrypto kalit.
 const KEYS = { hostPriv: "hostPriv", deviceKey: "deviceKey" } as const;
 type Key = (typeof KEYS)[keyof typeof KEYS];
 
