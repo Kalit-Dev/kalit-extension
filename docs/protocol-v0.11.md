@@ -91,6 +91,9 @@ klient kech `PAIR_VERIFY` yubormaydi.
 
 ## Cheklov
 
+> **v0.12 (firmware 1.4.0):** `match=true` dan keyin tugma bosqichi qaytarildi, tugmasiz pin qiladigan yo'l qolmadi.
+> Quyidagi birinchi ikki band faqat 1.3.0 uchun amal qiladi. Qarang: [protocol-v0.12.md](protocol-v0.12.md#pairing-tugma-bosqichi).
+
 - **`match` ni qurilma bilan Noise sessiyasini kim tutsa, o'sha yuboradi, va undan keyin tugma yo'q.** Extension va
   qurilma orasidagi faol MITM (masalan, zararli USB vositachi yoki kompyuterdagi boshqa dastur) yoki buzilgan host
   qurilmaga `PAIR_VERIFY {match:true}` ni o'zi yuborib, **jismoniy ishtiroksiz** o'zini pin qila oladi — qurilma

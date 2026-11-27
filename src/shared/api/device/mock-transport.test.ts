@@ -1289,3 +1289,265 @@ describe("v0.11 pairing code verify (PAIR_VERIFY)", () => {
     expect(seen).toEqual([]);
   });
 });
+
+describe("protocol v0.12 fill confirmation (mock)", () => {
+  afterEach(() => vi.useRealTimers());
+
+  const PASS = "backup passphrase 1";
+  const ORIGIN = "https://example.com";
+  const web = { origin: ORIGIN, site: "example.com", username: "ali", password: "pw" };
+  const CRED = { username: "ali", password: "pw" };
+  const confirms = (client: DeviceClient) => {
+    const seen: { action: string; site?: string; username?: string }[] = [];
+    client.onEvent((e) => e.event === "CONFIRM_PENDING" && seen.push(e.data));
+    return seen;
+  };
+  const addOff = async (client: DeviceClient) => (await client.call("ADD_ENTRY", { ...web, fillConfirm: false })).entry;
+  const fill = (client: DeviceClient, id: string, origin = ORIGIN) =>
+    client.call("GET_CREDENTIAL", { id, origin, purpose: "fill" });
+  const list = async (client: DeviceClient) => (await client.call("LIST", {})).entries;
+
+  /** Klient sxemasi o'tkazmaydigan parametrlar (secret + fillConfirm) uchun: so'rov to'g'ridan-to'g'ri kanalga. */
+  let rawSeq = 10_000;
+  const raw = (transport: SecureTransport, cmd: string, params: unknown) => {
+    const id = ++rawSeq;
+    return new Promise<unknown>((resolve) => {
+      transport.onFrame((f) => {
+        const res = f as { id?: number; ok?: boolean; error?: string };
+        if (res.id === id) resolve(res.ok ? "ok" : res.error);
+      });
+      void transport.send({ id, cmd, params });
+    });
+  };
+
+  async function backup(client: DeviceClient) {
+    const { count, salt, iter } = await client.call("EXPORT_BEGIN", { passphrase: PASS });
+    const blobs: Uint8Array[] = [];
+    for (let i = 0; i < count; i++) blobs.push((await client.call("EXPORT_GET", { index: i })).blob);
+    await client.call("EXPORT_END", {});
+    return { count, salt, iter, blobs };
+  }
+  const restoreBegin = (client: DeviceClient, b: { salt: Uint8Array; iter: number; count: number }) =>
+    client.call("RESTORE_BEGIN", { passphrase: PASS, salt: b.salt, iter: b.iter, count: b.count });
+
+  it("fills an unconfirmed entry without a button: no event, one autofill record", async () => {
+    const { client, mock } = await ready();
+    const entry = await addOff(client);
+    expect(entry.fillConfirm).toBe(false);
+    expect((await list(client))[0]!.fillConfirm).toBe(false);
+    const seen = confirms(client);
+    expect(await fill(client, entry.id, "https://mail.example.com")).toEqual(CRED);
+    expect(seen).toEqual([]);
+    expect(mock.autofills).toEqual([{ site: "example.com", username: "ali" }]);
+  });
+
+  it("asks for the button without purpose, and for a confirmed entry even with purpose", async () => {
+    const { client, mock } = await ready();
+    const off = await addOff(client);
+    const { entry: on } = await client.call("ADD_ENTRY", { ...web, username: "vali" });
+    expect(on).not.toHaveProperty("fillConfirm");
+    const seen = confirms(client);
+    await client.call("GET_CREDENTIAL", { id: off.id, origin: ORIGIN });
+    await fill(client, on.id);
+    expect(seen.map((s) => [s.action, s.username])).toEqual([["fill", "ali"], ["fill", "vali"]]);
+    expect(mock.autofills).toEqual([]);
+    await fill(client, off.id); // tugmali fill'lar 3 s oralig'ini boshlamaydi
+    expect(seen).toHaveLength(2);
+    expect(mock.autofills).toHaveLength(1);
+  });
+
+  it("allows one silent fill per 3000 ms", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const { client, mock } = await ready();
+    const entry = await addOff(client);
+    const seen = confirms(client);
+    await fill(client, entry.id);
+    vi.setSystemTime(Date.now() + 2_999);
+    expect(await fill(client, entry.id)).toEqual(CRED);
+    expect(seen.map((s) => s.action)).toEqual(["fill"]);
+    expect(mock.autofills).toHaveLength(1);
+    vi.setSystemTime(Date.now() + 1); // oxirgi TUGMASIZ fill'dan 3000 ms
+    await fill(client, entry.id);
+    expect(seen).toHaveLength(1);
+    expect(mock.autofills).toHaveLength(2);
+  });
+
+  it("keeps the 3000 ms gap across lock and reconnect", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const mock = new MockTransport({ fast: true });
+    const identity = generateKeyPair();
+    const first = connect(mock, identity);
+    await first.transport.open();
+    await first.client.pair(() => true);
+    await first.client.call("ONBOARD", { masterPassword: "correct horse battery" });
+    const entry = await addOff(first.client);
+    await fill(first.client, entry.id);
+    await first.client.call("LOCK", {});
+    await mock.close();
+    const second = connect(mock, identity);
+    await second.transport.open();
+    await second.client.call("UNLOCK", { masterPassword: "correct horse battery" });
+    const seen = confirms(second.client);
+    await fill(second.client, entry.id);
+    expect(seen.map((s) => s.action)).toEqual(["fill"]);
+    expect(mock.autofills).toHaveLength(1);
+  });
+
+  it("still refuses a foreign origin, a locked vault and an untrusted host", async () => {
+    const { client, mock, transport } = await ready();
+    const entry = await addOff(client);
+    const seen = confirms(client);
+    expect(await code(fill(client, entry.id, "https://evil.com"))).toBe("ORIGIN_MISMATCH");
+    await client.call("LOCK", {});
+    expect(await code(fill(client, entry.id))).toBe("LOCKED");
+    await client.call("UNLOCK", { masterPassword: "correct horse battery" });
+    await transport.close(); // mock bitta ulanishli
+    const stranger = connect(mock, generateKeyPair(), { key: null });
+    await stranger.transport.open();
+    expect(await code(fill(stranger.client, entry.id))).toBe("NOT_TRUSTED");
+    expect(seen).toEqual([]);
+    expect(mock.autofills).toEqual([]);
+  });
+
+  it("ADD with fillConfirm:false confirms as 'unconfirm' with site and login", async () => {
+    const { client } = await ready();
+    const seen = confirms(client);
+    await addOff(client);
+    const { entry } = await client.call("ADD_ENTRY", { ...web, username: "vali", fillConfirm: true });
+    expect(entry).not.toHaveProperty("fillConfirm");
+    expect(seen.map((s) => [s.action, s.site, s.username])).toEqual([
+      ["unconfirm", "example.com", "ali"],
+      ["save", "example.com", "vali"],
+    ]);
+  });
+
+  it("UPDATE: turning off is 'unconfirm' with the stored login; edits keep the flag; re-enable is 'update'", async () => {
+    const { client } = await ready();
+    const { entry } = await client.call("ADD_ENTRY", web);
+    const seen = confirms(client);
+    expect((await client.call("UPDATE_ENTRY", { id: entry.id, fillConfirm: false })).entry.fillConfirm).toBe(false);
+    expect((await client.call("UPDATE_ENTRY", { id: entry.id, password: "pw2" })).entry.fillConfirm).toBe(false);
+    // allaqachon o'chiq: o'chirishni takrorlash boshqa o'zgarish bilan ham oddiy yangilash
+    expect((await client.call("UPDATE_ENTRY", { id: entry.id, fillConfirm: false, username: "vali" })).entry.fillConfirm).toBe(false);
+    expect((await client.call("UPDATE_ENTRY", { id: entry.id, fillConfirm: true })).entry).not.toHaveProperty("fillConfirm");
+    expect(seen.map((s) => [s.action, s.site, s.username])).toEqual([
+      ["unconfirm", "example.com", "ali"],
+      ["update", "example.com", "ali"],
+      ["update", "example.com", "vali"],
+      ["update", "example.com", "vali"],
+    ]);
+    await fill(client, entry.id);
+    expect(seen.at(-1)!.action).toBe("fill");
+  });
+
+  it("turning off combined with any other change -> INVALID_STATE without a confirmation", async () => {
+    const { client } = await ready();
+    const { entry } = await client.call("ADD_ENTRY", web);
+    const seen = confirms(client);
+    const edits = [{ title: "x" }, { username: "vali" }, { password: "pw2" }, { note: "" }, { totp: new Uint8Array(0) }];
+    for (const edit of edits) {
+      expect(await code(client.call("UPDATE_ENTRY", { id: entry.id, fillConfirm: false, ...edit }))).toBe("INVALID_STATE");
+    }
+    expect(seen).toEqual([]);
+    expect((await list(client))[0]).toEqual(entry);
+  });
+
+  it("a rejected 'unconfirm' leaves the entry confirmed", async () => {
+    const { client, mock } = await ready();
+    const { entry } = await client.call("ADD_ENTRY", web);
+    // connect() qisqa bosishni navbatga qo'yadi; bu listener undan oldin uzoq bosadi
+    const shown = new Promise<string>((resolve) =>
+      client.onEvent((e) => {
+        if (e.event !== "CONFIRM_PENDING") return;
+        mock.press("long");
+        resolve(e.data.action);
+      }),
+    );
+    expect(await code(client.call("UPDATE_ENTRY", { id: entry.id, fillConfirm: false }))).toBe("USER_REJECTED");
+    expect(await shown).toBe("unconfirm");
+    expect((await list(client))[0]).not.toHaveProperty("fillConfirm");
+  });
+
+  it("secret entries refuse fillConfirm:false", async () => {
+    const { client, transport } = await ready();
+    const secret = { kind: "secret", title: "Wi-Fi", password: "pw" };
+    const { entry } = await client.call("ADD_ENTRY", { kind: "secret", title: "PIN", password: "1234" });
+    const seen = confirms(client);
+    expect(await raw(transport, "ADD_ENTRY", { ...secret, fillConfirm: false })).toBe("INVALID_STATE");
+    expect(await code(client.call("UPDATE_ENTRY", { id: entry.id, fillConfirm: false }))).toBe("INVALID_STATE");
+    expect(seen).toEqual([]);
+    expect(await list(client)).toHaveLength(1);
+  });
+
+  it("an import session refuses fillConfirm:false without consuming the count", async () => {
+    const { client, transport } = await ready();
+    const seen = confirms(client);
+    await client.call("IMPORT_BEGIN", { count: 1 });
+    expect(await code(addOff(client))).toBe("INVALID_STATE");
+    expect(await raw(transport, "ADD_ENTRY", { kind: "secret", title: "Wi-Fi", password: "pw", fillConfirm: false })).toBe("INVALID_STATE");
+    await client.call("ADD_ENTRY", { ...web, fillConfirm: true });
+    expect(seen.map((s) => s.action)).toEqual(["import"]);
+    expect(await list(client)).toHaveLength(1);
+  });
+
+  it("export -> restore preserves the flag, only where it is off", async () => {
+    const src = await ready();
+    await addOff(src.client);
+    await src.client.call("ADD_ENTRY", { ...web, username: "vali" });
+    const b = await backup(src.client);
+    const dst = await ready();
+    await restoreBegin(dst.client, b);
+    for (let i = 0; i < b.count; i++) await dst.client.call("RESTORE_ENTRY", { index: i, blob: b.blobs[i]! });
+    const entries = await list(dst.client);
+    expect(entries.map((e) => [e.username, e.fillConfirm])).toEqual([["ali", false], ["vali", undefined]]);
+    expect(entries[1]).not.toHaveProperty("fillConfirm");
+    await fill(dst.client, entries[0]!.id);
+    expect(dst.mock.autofills).toHaveLength(1);
+  });
+
+  it("restore rejects a secret record carrying the flag and leaves the session open", async () => {
+    const src = await ready();
+    await src.client.call("ADD_ENTRY", { kind: "secret", title: "Wi-Fi", password: "pw" });
+    // Bunday yozuvni protokol orqali yaratib bo'lmaydi: test mock xotirasini buzadi.
+    const vault = (src.mock as unknown as { vault: Map<string, { meta: { fillConfirm?: false } }> }).vault;
+    for (const item of vault.values()) item.meta.fillConfirm = false;
+    const b = await backup(src.client);
+    const dst = await ready();
+    await restoreBegin(dst.client, b);
+    expect(await code(dst.client.call("RESTORE_ENTRY", { index: 0, blob: b.blobs[0]! }))).toBe("INVALID_STATE");
+    expect(await code(dst.client.call("RESTORE_ENTRY", { index: 0, blob: b.blobs[0]! }))).toBe("INVALID_STATE"); // indeks sarflanmagan
+    expect(await code(restoreBegin(dst.client, b))).toBe("INVALID_STATE"); // sessiya ochiq
+    expect(await list(dst.client)).toEqual([]);
+  });
+
+  describe("on firmware 1.3.0", () => {
+    const old = () => ready(new MockTransport({ fast: true, firmware: "mock-1.3.0" }));
+
+    it("ignores fillConfirm and purpose: every fill needs the button", async () => {
+      const { client, mock, transport } = await old();
+      const seen = confirms(client);
+      const entry = await addOff(client);
+      expect(entry).not.toHaveProperty("fillConfirm");
+      await fill(client, entry.id);
+      expect((await client.call("UPDATE_ENTRY", { id: entry.id, fillConfirm: false, username: "vali" })).entry).not.toHaveProperty("fillConfirm");
+      expect(await raw(transport, "ADD_ENTRY", { kind: "secret", title: "Wi-Fi", password: "pw", fillConfirm: false })).toBe("ok");
+      expect(seen.map((s) => s.action)).toEqual(["save", "fill", "update", "save"]);
+      expect(mock.autofills).toEqual([]);
+    });
+
+    it("an UPDATE with only fillConfirm -> INTERNAL", async () => {
+      const { client } = await old();
+      const { entry } = await client.call("ADD_ENTRY", web);
+      expect(await code(client.call("UPDATE_ENTRY", { id: entry.id, fillConfirm: false }))).toBe("INTERNAL");
+    });
+
+    it("cannot restore a record carrying the flag", async () => {
+      const src = await ready();
+      await addOff(src.client);
+      const b = await backup(src.client);
+      const dst = await old();
+      await restoreBegin(dst.client, b);
+      expect(await code(dst.client.call("RESTORE_ENTRY", { index: 0, blob: b.blobs[0]! }))).toBe("INVALID_STATE");
+    });
+  });
+});

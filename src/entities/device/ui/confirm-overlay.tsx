@@ -18,6 +18,7 @@ const TITLES: Record<ConfirmAction, string> = {
   export: "Zaxira nusxani tasdiqlang",
   restore: "Tiklashni tasdiqlang",
   totp: "2FA kodini ko'rsatish",
+  unconfirm: "Tasdiqni o'chirish",
 };
 
 /** Qurilma tugma bosilishini kutayotganda butun panel ustida ko'rinadi. */

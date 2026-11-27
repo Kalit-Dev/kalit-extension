@@ -87,6 +87,8 @@ export const EntryMeta = z.object({
   hasNote: z.boolean().optional(),
   /** v0.9: yozuvda TOTP (2FA) urug'i bor. Urug'ning o'zi hech qachon qaytarilmaydi: faqat GET_TOTP (qurilmada tasdiq bilan). */
   hasTotp: z.boolean().optional(),
+  /** v0.12: autofill'da qurilma tasdig'i o'chirilgan (faqat web). Faqat `false` yuboriladi; yo'q = tasdiq so'raladi. */
+  fillConfirm: z.literal(false).optional(),
 });
 export type EntryMeta = z.infer<typeof EntryMeta>;
 
@@ -109,7 +111,8 @@ export const TotpCode = z.object({
 });
 export type TotpCode = z.infer<typeof TotpCode>;
 
-export const ConfirmAction = z.enum(["pair", "fill", "save", "delete", "master", "update", "revoke", "reveal", "import", "export", "restore", "totp"]);
+/** v0.12 "unconfirm": yozuvning autofill tasdig'ini o'chirishni tasdiqlash. */
+export const ConfirmAction = z.enum(["pair", "fill", "save", "delete", "master", "update", "revoke", "reveal", "import", "export", "restore", "totp", "unconfirm"]);
 export type ConfirmAction = z.infer<typeof ConfirmAction>;
 
 export const ConfirmInfo = z.object({
@@ -175,6 +178,8 @@ export const AddWebEntryParams = z.object({
   ...generatorShape,
   note: Note.optional(),
   totp: TotpSeed.optional(),
+  /** v0.12: false = autofill tugmasiz (tasdiq ekrani "unconfirm"). Yo'q = true. */
+  fillConfirm: z.boolean().optional(),
   now: Now,
 }).superRefine(checkGenerator);
 export type AddWebEntryParams = z.infer<typeof AddWebEntryParams>;
@@ -210,11 +215,15 @@ export const UpdateEntryParams = z
     note: Note.optional(),
     /** v0.9: bo'sh Bytes = TOTP'ni o'chirish. */
     totp: TotpSeedOrEmpty.optional(),
+    /** v0.12: yo'q = o'zgarmaydi. O'chirish (false) boshqa maydon bilan birga kelmaydi (qurilma: INVALID_STATE). */
+    fillConfirm: z.boolean().optional(),
     now: Now,
   })
-  .refine((p) => p.title !== undefined || p.username !== undefined || p.password !== undefined || p.note !== undefined || p.totp !== undefined, {
-    message: "at least one field",
-  });
+  .refine(
+    (p) =>
+      p.title !== undefined || p.username !== undefined || p.password !== undefined || p.note !== undefined || p.totp !== undefined || p.fillConfirm !== undefined,
+    { message: "at least one field" },
+  );
 export type UpdateEntryParams = z.infer<typeof UpdateEntryParams>;
 
 export const HostInfo = z.object({
@@ -272,8 +281,9 @@ export const Commands = {
     result: z.object({ entries: z.array(EntryMeta), next: z.number().int().nonnegative().optional() }),
     confirm: false,
   },
+  // v0.12: `purpose: "fill"` faqat autofill'dan. Yozuvda tasdiq o'chirilgan bo'lsa shundagina tugmasiz (CONFIRM_PENDING yo'q).
   GET_CREDENTIAL: {
-    params: z.object({ id: z.string(), origin: z.string() }),
+    params: z.object({ id: z.string(), origin: z.string(), purpose: z.literal("fill").optional() }),
     result: Credential,
     confirm: true,
   },

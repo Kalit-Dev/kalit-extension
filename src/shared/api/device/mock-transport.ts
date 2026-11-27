@@ -12,8 +12,8 @@ import type { RawTransport } from "./transport";
 
 /**
  * Qurilmasiz development uchun simulyator. Firmware mantiqini takrorlaydi:
- * Noise_XX responder, host pin (≤4), PIN urinishlari, wipe (= zavod holati), 10 s tasdiq, 500 ms guard.
- * Ma'lumotlar faqat xotirada — panel yopilsa yo'qoladi.
+ * Noise_XX responder, host pin (≤4), PIN urinishlari, wipe (= zavod holati), 10 s tasdiq, 500 ms guard,
+ * v0.12 tugmasiz fill (`autofills`). Ma'lumotlar faqat xotirada — panel yopilsa yo'qoladi.
  */
 
 const MAX_ATTEMPTS = 10;
@@ -28,6 +28,8 @@ const BACKUP_ITER = 200_000;
 const FIRMWARE = "mock-1.4.0";
 /** v0.10: AUDIT_PASSWORDS bir javobda eng ko'pi bilan shuncha bayroqli yozuv (firmware kAuditPage). */
 const AUDIT_PAGE = 64;
+/** v0.12: ikki tugmasiz fill orasidagi eng kam vaqt, aks holda tugma (firmware kSilentFillGapMs). */
+const SILENT_FILL_GAP_MS = 3000;
 
 class Fault extends Error {
   constructor(readonly code: ErrorCode) {
@@ -102,6 +104,8 @@ interface Plain {
   note?: string;
   /** v0.9: TOTP urug'i (hex). Zaxira blob'i ichida (shifrlangan) yuradi. */
   totp?: string;
+  /** v0.12: autofill tasdig'i o'chirilgan (faqat web; yo'q = so'raladi). */
+  c?: 0;
 }
 /** web: kind+site+username; secret (site bo'sh): kind+username+title. */
 const dupKey = (kind: string, site: string, username: string, title = "") =>
@@ -134,6 +138,10 @@ export class MockTransport implements RawTransport {
   private readonly vault = new Map<string, { meta: EntryMeta; password: string; note?: string; totp?: Uint8Array }>();
   /** v0.9: GET_TOTP uchun eng so'nggi `now` — orqaga ketgan vaqt rad etiladi (qurilmada RTC yo'q, host'ga ishonilmaydi). */
   private lastTotpNow = 0;
+  /** v0.12: tugmasiz berilgan parollar (qurilmadagi ekran/ovoz signali o'rnida). */
+  readonly autofills: { site: string; username: string }[] = [];
+  /** Oxirgi tugmasiz fill vaqti. Qulflash va qayta ulanish tiklamaydi. */
+  private silentAt: number | null = null;
 
   // Ulanish holati
   private noise: NoiseSession | null = null;
@@ -389,7 +397,16 @@ export class MockTransport implements RawTransport {
         if (item.meta.kind === "secret") throw new Fault("ORIGIN_MISMATCH");
         const host = originHost(String(p.origin));
         if (!host || !hostMatchesSite(host, item.meta.site)) throw new Fault("ORIGIN_MISMATCH");
-        await this.confirm({ action: "fill", site: item.meta.site, username: item.meta.username });
+        const silent =
+          item.meta.fillConfirm === false &&
+          p.purpose === "fill" &&
+          (this.silentAt === null || Date.now() - this.silentAt >= SILENT_FILL_GAP_MS);
+        if (silent) {
+          this.silentAt = Date.now();
+          this.autofills.push({ site: item.meta.site, username: item.meta.username });
+        } else {
+          await this.confirm({ action: "fill", site: item.meta.site, username: item.meta.username });
+        }
         return { username: item.meta.username, password: item.password };
       }
 
@@ -407,8 +424,11 @@ export class MockTransport implements RawTransport {
         checkGenerator(p);
         const note = this.noteParam(p);
         const totp = this.totpParam(p);
+        const unconfirm = this.fillConfirmParam(p) === false;
         const inSession = this.activeSession() !== null;
-        if (!inSession) await this.confirm({ action: "save", site, username: String(p.username) });
+        // Bitta import tasdig'i bilan yozuvlar tasdiqsiz bo'lib qolmasin.
+        if (inSession && unconfirm) throw new Fault("INVALID_STATE");
+        if (!inSession) await this.confirm({ action: unconfirm ? "unconfirm" : "save", site, username: String(p.username) });
         const meta: EntryMeta = {
           id: crypto.randomUUID(),
           kind: "web",
@@ -418,6 +438,7 @@ export class MockTransport implements RawTransport {
           updatedAt: this.stamp(p),
           ...(note ? { hasNote: true } : {}),
           ...(totp?.length ? { hasTotp: true } : {}),
+          ...(unconfirm ? { fillConfirm: false as const } : {}),
         };
         const password = p.password ? String(p.password) : generate(genSpec(p));
         this.vault.set(meta.id, { meta, password, ...(note ? { note } : {}), ...(totp?.length ? { totp } : {}) });
@@ -458,7 +479,13 @@ export class MockTransport implements RawTransport {
         this.requireUnlocked();
         const item = this.vault.get(String(p.id));
         if (!item) throw new Fault("NOT_FOUND");
-        if (p.title === undefined && p.username === undefined && p.password === undefined && p.note === undefined && p.totp === undefined) throw new Fault("INTERNAL");
+        const fillConfirm = this.fillConfirmParam(p);
+        const edits = [p.title, p.username, p.password, p.note, p.totp].some((v) => v !== undefined);
+        if (!edits && fillConfirm === undefined) throw new Fault("INTERNAL");
+        if (fillConfirm === false && item.meta.kind === "secret") throw new Fault("INVALID_STATE");
+        const turnsOff = fillConfirm === false && item.meta.fillConfirm !== false;
+        // O'chirish yolg'iz keladi: nom/login almashtirib, tasdiq ekranida boshqa yozuvdek ko'rsatib bo'lmasin.
+        if (turnsOff && edits) throw new Fault("INVALID_STATE");
         const note = p.note !== undefined ? this.noteParam(p) : undefined;
         const totp = this.totpParam(p, true);
         const username = p.username !== undefined ? String(p.username) : item.meta.username;
@@ -468,8 +495,10 @@ export class MockTransport implements RawTransport {
         if (enc.encode(item.meta.site).length + enc.encode(username).length + enc.encode(title).length > META_BUDGET) {
           throw new Fault("INVALID_STATE");
         }
-        await this.confirm({ action: "update", site: this.label(item.meta), username });
+        await this.confirm({ action: turnsOff ? "unconfirm" : "update", site: this.label(item.meta), username });
         item.meta = { ...item.meta, username, title: title || undefined, updatedAt: p.now !== undefined ? this.stamp(p) : item.meta.updatedAt };
+        if (fillConfirm === false) item.meta.fillConfirm = false;
+        else if (fillConfirm === true) delete item.meta.fillConfirm;
         if (p.password !== undefined) item.password = String(p.password);
         if (note !== undefined) {
           item.note = note || undefined;
@@ -552,6 +581,7 @@ export class MockTransport implements RawTransport {
           password,
           ...(note ? { note } : {}),
           ...(totp ? { totp: bytesToHex(totp) } : {}),
+          ...(meta.fillConfirm === false ? { c: 0 as const } : {}),
         }));
         const salt = sha256(concatBytes(utf8ToBytes("mock-salt"), u32(this.exportCounter++), utf8ToBytes(passphrase))).subarray(0, 16);
         this.exportSession = { key: sealKey(passphrase, salt, BACKUP_ITER), items, deadline: Date.now() + BACKUP_SESSION_MS };
@@ -633,6 +663,7 @@ export class MockTransport implements RawTransport {
             updatedAt: this.stamp(p),
             ...(item.note ? { hasNote: true } : {}),
             ...(item.totp ? { hasTotp: true } : {}),
+            ...(item.c === 0 ? { fillConfirm: false as const } : {}), // faqat yangi yozuvga
           };
           this.vault.set(meta.id, {
             meta,
@@ -742,6 +773,11 @@ export class MockTransport implements RawTransport {
     return p.totp;
   }
 
+  /** v0.12: ADD/UPDATE `fillConfirm`. 1.4.0 dan eski firmware noma'lum parametrni indamay tashlab ketadi. */
+  private fillConfirmParam(p: Params): boolean | undefined {
+    return supportsFillConfirm(this.firmware) ? (p.fillConfirm as boolean | undefined) : undefined;
+  }
+
   /** `now` (unix soniya) — klient qo'shadi; yo'q bo'lsa 0 ("noma'lum"). */
   private stamp(p: Params): number {
     return Number.isInteger(p.now) && p.now >= 0 ? p.now : 0;
@@ -759,6 +795,7 @@ export class MockTransport implements RawTransport {
     if (title.length < 1 || enc.encode(title).length > 64 || username.length > 256) throw new Fault("INVALID_STATE");
     if (!p.password && p.generateLength === undefined && p.charset === undefined && p.words === undefined) throw new Fault("INVALID_STATE");
     checkGenerator(p);
+    if (this.fillConfirmParam(p) === false) throw new Fault("INVALID_STATE"); // sirlarda autofill yo'q
     if (this.vault.size >= MAX_ENTRIES || enc.encode(title).length + enc.encode(username).length > META_BUDGET) {
       throw new Fault("INVALID_STATE");
     }
@@ -819,6 +856,8 @@ export class MockTransport implements RawTransport {
       if (o.totp !== undefined) {
         if (typeof o.totp !== "string" || !/^([0-9a-f]{2}){10,64}$/.test(o.totp)) return null;
       }
+      // "c" sirda bo'lmaydi; 1.4.0 dan eski firmware uni noma'lum kalit sifatida rad etadi.
+      if (o.c !== undefined && (o.c !== 0 || o.kind !== "web" || !supportsFillConfirm(this.firmware))) return null;
       return {
         kind: o.kind,
         site: o.site,
@@ -827,6 +866,7 @@ export class MockTransport implements RawTransport {
         ...(title ? { title } : {}),
         ...(o.note ? { note: o.note } : {}),
         ...(o.totp ? { totp: o.totp } : {}),
+        ...(o.c === 0 ? { c: o.c } : {}),
       };
     } catch {
       return null;
