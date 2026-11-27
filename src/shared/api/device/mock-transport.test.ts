@@ -1020,9 +1020,9 @@ describe("v0.11 pairing code verify (PAIR_VERIFY)", () => {
 
   afterEach(() => vi.useRealTimers());
 
-  /** Tugmani hech qachon bosmaydigan ulanish (pair tugmasiz tugashi kerak). */
-  const freshNoPress = async () => {
-    const mock = new MockTransport({ fast: true });
+  /** Tugmani o'zi bosmaydigan ulanish: test `mock.press` ni qo'lda chaqiradi; kadrlar tartibi `log` ga yoziladi. */
+  const freshNoPress = async (firmware?: string) => {
+    const mock = new MockTransport({ fast: true, ...(firmware ? { firmware } : {}) });
     const transport = new SecureTransport(mock, generateKeyPair(), {
       pinnedDeviceKey: async () => null,
       pinDeviceKey: async () => undefined,
@@ -1045,8 +1045,102 @@ describe("v0.11 pairing code verify (PAIR_VERIFY)", () => {
     return { mock, transport, client, log };
   };
 
-  it("pair: matching choice pins WITHOUT any button press; wire order CONFIRM_DONE, PAIR_VERIFY {}, PAIR_HOST {}", async () => {
+  it("pair (default fw 1.4.0): matching choice opens a button step; short press pins", async () => {
+    const { mock, client, log } = await freshNoPress();
+    const pendings: unknown[] = [];
+    client.onEvent((e) => e.event === "CONFIRM_PENDING" && pendings.push(e.data));
+    const p = client.pair(() => true);
+    await vi.waitFor(() => expect(log).toContain("PENDING:press"));
+    expect(pendings[1]).toEqual({ action: "pair", code: expect.stringMatching(/^\d{2}$/), timeoutMs: 10_000 });
+    expect(await trusted(client)).toBe(false); // bosilmaguncha pin yo'q
+    mock.press("short");
+    await p;
+    // match=true: verify bosqichi uchun alohida CONFIRM_DONE yo'q
+    expect(log.filter((l) => l !== "GET_STATUS:ok")).toEqual(["PENDING:verify", "PAIR_VERIFY:ok", "PENDING:press", "CONFIRM_DONE", "PAIR_HOST:ok"]);
+    expect(await trusted(client)).toBe(true);
+  });
+
+  it("pair: long press at the button step -> USER_REJECTED, nothing pinned", async () => {
+    const { mock, client, log } = await freshNoPress();
+    const p = code(client.pair(() => true));
+    await vi.waitFor(() => expect(log).toContain("PENDING:press"));
+    mock.press("long");
+    expect(await p).toBe("USER_REJECTED");
+    expect(log).toEqual(["PENDING:verify", "PAIR_VERIFY:ok", "PENDING:press", "CONFIRM_DONE", "PAIR_HOST:USER_REJECTED"]);
+    expect(await trusted(client)).toBe(false);
+  });
+
+  it("pair: no press within 10 s -> TIMEOUT, nothing pinned", async () => {
     const { client, log } = await freshNoPress();
+    vi.useFakeTimers();
+    const p = code(client.pair(() => true));
+    await vi.advanceTimersByTimeAsync(10_100); // tugma taymeri kadrlar yetib borgach (bir necha fake ms) boshlanadi
+    expect(await p).toBe("TIMEOUT");
+    vi.useRealTimers();
+    expect(log).toEqual(["PENDING:verify", "PAIR_VERIFY:ok", "PENDING:press", "CONFIRM_DONE", "PAIR_HOST:TIMEOUT"]);
+    expect(await trusted(client)).toBe(false);
+  });
+
+  it("pair: closing the connection during the button step pins nothing", async () => {
+    const mock = new MockTransport({ fast: true });
+    const identity = generateKeyPair();
+    const pinned: { key: Uint8Array | null } = { key: null };
+    const open = async () => {
+      const transport = new SecureTransport(mock, identity, {
+        pinnedDeviceKey: async () => pinned.key,
+        pinDeviceKey: async (k) => void (pinned.key = k),
+        hostName: "Test Host",
+        handshakeTimeoutMs: 500,
+      });
+      const client = new DeviceClient(transport);
+      await transport.open();
+      return client;
+    };
+    const first = await open();
+    const pressed = new Promise<void>((r) => first.onEvent((e) => e.event === "CONFIRM_PENDING" && !e.data.phase && r()));
+    const p = code(first.pair(() => true));
+    await pressed;
+    await mock.close();
+    expect(await p).not.toBeNull();
+    await new Promise((r) => setTimeout(r, 5));
+    mock.press("short"); // kech bosish hech narsa qilmaydi
+    const second = await open();
+    expect(await trusted(second)).toBe(false);
+  });
+
+  it("pair: a rejected fifth host evicts nobody", async () => {
+    const mock = new MockTransport({ fast: true });
+    const hosts: KeyPair[] = [];
+    for (let i = 0; i < 4; i++) {
+      const id = generateKeyPair();
+      hosts.push(id);
+      const c = connect(mock, id);
+      await c.transport.open();
+      await c.client.pair(() => true);
+      await c.transport.close();
+    }
+    let button: "short" | "long" = "long";
+    const transport = new SecureTransport(mock, generateKeyPair(), {
+      pinnedDeviceKey: async () => null,
+      pinDeviceKey: async () => undefined,
+      hostName: "Fifth",
+      handshakeTimeoutMs: 500,
+    });
+    const fifth = new DeviceClient(transport);
+    fifth.onEvent((e) => e.event === "CONFIRM_PENDING" && queueMicrotask(() => mock.press(button)));
+    await transport.open();
+    expect(await code(fifth.pair(() => true))).toBe("USER_REJECTED");
+    await transport.close();
+    for (const id of hosts) {
+      const c = connect(mock, id, { key: null });
+      await c.transport.open();
+      expect(await trusted(c.client)).toBe(true);
+      await c.transport.close();
+    }
+  });
+
+  it("pair (fw 1.3.0): matching choice pins without any button step; wire order CONFIRM_DONE, PAIR_VERIFY {}, PAIR_HOST {}", async () => {
+    const { client, log } = await freshNoPress("mock-1.3.0");
     await client.pair(() => true);
     expect(log).toEqual(["PENDING:verify", "CONFIRM_DONE", "PAIR_VERIFY:ok", "PAIR_HOST:ok"]);
     expect(await trusted(client)).toBe(true);
@@ -1072,14 +1166,17 @@ describe("v0.11 pairing code verify (PAIR_VERIFY)", () => {
     expect(log).toEqual(["PENDING:verify", "CONFIRM_DONE", "PAIR_HOST:TIMEOUT"]);
   });
 
-  it("pair: button presses during verify have no effect", async () => {
-    const { mock, client } = await freshNoPress();
+  it("pair: button presses during verify have no effect (they do not carry over to the button step)", async () => {
+    const { mock, client, log } = await freshNoPress();
     const p = client.pair(async () => {
       mock.press("long");
       mock.press("short");
       await new Promise((r) => setTimeout(r, 5));
       return true;
     });
+    await vi.waitFor(() => expect(log).toContain("PENDING:press"));
+    expect(await trusted(client)).toBe(false);
+    mock.press("short");
     await expect(p).resolves.toBeUndefined();
     expect(await trusted(client)).toBe(true);
   });
@@ -1088,6 +1185,15 @@ describe("v0.11 pairing code verify (PAIR_VERIFY)", () => {
     const { client } = await fresh();
     await client.pair(() => true);
     expect(await trusted(client)).toBe(true);
+  });
+
+  it("a second PAIR_HOST during the button step -> BUSY", async () => {
+    const { mock, client, log } = await freshNoPress();
+    const p = client.pair(() => true);
+    await vi.waitFor(() => expect(log).toContain("PENDING:press"));
+    expect(await code(client.call("PAIR_HOST", {}))).toBe("BUSY");
+    mock.press("short");
+    await p;
   });
 
   it("pair: choose receives the device code", async () => {

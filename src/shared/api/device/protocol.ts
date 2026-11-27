@@ -19,22 +19,29 @@ export const LIST_MAX_PAGES = 64;
 
 export const CONFIRM_TIMEOUT_MS = 10_000;
 export const REQUEST_TIMEOUT_MS = 8_000;
-/** v0.11: pairing kodini solishtirish (PAIR_VERIFY) bosqichi: qurilma shuncha kutadi (undan keyin tugma bosqichi yo'q). */
+/** v0.11: pairing kodini solishtirish (PAIR_VERIFY) bosqichi: qurilma shuncha kutadi (v0.12: keyin tugma bosqichi). */
 export const PAIR_VERIFY_TIMEOUT_MS = 30_000;
 /** v0.11: PAIR_VERIFY (kod tanlovi) shu firmware versiyasidan boshlab. */
 export const PAIR_VERIFY_MIN_FIRMWARE: readonly [number, number, number] = [1, 3, 0];
-/**
- * Firmware satrida (masalan "1.3.0", "mock-1.3.0") PAIR_VERIFY bormi. O'qib bo'lmaydigan versiya = yo'q
- * (fail-closed: eski firmware verify bosqichisiz tugma bilan pin qiladi).
- */
-export function supportsPairVerify(firmware: string | undefined | null): boolean {
+/** v0.12: yozuv bo'yicha autofill tasdig'i va pairing'ning tugma bosqichi shu firmware versiyasidan boshlab. */
+export const FILL_CONFIRM_MIN_FIRMWARE: readonly [number, number, number] = [1, 4, 0];
+/** Firmware satri (masalan "1.3.0", "mock-1.3.0") `min` dan past emasmi. O'qib bo'lmaydigan versiya = past. */
+function firmwareAtLeast(firmware: string | undefined | null, min: readonly [number, number, number]): boolean {
   const m = /(\d+)\.(\d+)\.(\d+)/.exec(firmware ?? "");
   if (!m) return false;
   const v = [Number(m[1]), Number(m[2]), Number(m[3])];
   for (let i = 0; i < 3; i++) {
-    if (v[i]! !== PAIR_VERIFY_MIN_FIRMWARE[i]) return v[i]! > PAIR_VERIFY_MIN_FIRMWARE[i]!;
+    if (v[i]! !== min[i]) return v[i]! > min[i]!;
   }
   return true;
+}
+/** PAIR_VERIFY bormi (fail-closed: eski firmware verify bosqichisiz tugma bilan pin qiladi). */
+export function supportsPairVerify(firmware: string | undefined | null): boolean {
+  return firmwareAtLeast(firmware, PAIR_VERIFY_MIN_FIRMWARE);
+}
+/** v0.12 imkoniyatlari bormi (fail-closed: noma'lum versiya = yo'q). */
+export function supportsFillConfirm(firmware: string | undefined | null): boolean {
+  return firmwareAtLeast(firmware, FILL_CONFIRM_MIN_FIRMWARE);
 }
 /** v0.11: pairing kodi (SAS) — aynan 2 raqam (nol bilan to'ldirilgan, masalan "07"). */
 export const PAIR_CODE_RE = /^\d{2}$/;
@@ -110,7 +117,7 @@ export const ConfirmInfo = z.object({
   site: z.string().optional(),
   username: z.string().optional(),
   code: z.string().optional(),
-  /** v0.11: action "pair" uchun "verify" = kod solishtirish bosqichi (qurilma tugmasi o'chiq). 1.3.0 pair uchun faqat shuni yuboradi; phase'siz "pair" = eski firmware. */
+  /** v0.11: action "pair" uchun "verify" = kod solishtirish bosqichi (qurilma tugmasi o'chiq). Phase'siz "pair": 1.4.0+ da to'g'ri tanlovdan keyingi tugma bosqichi; verify'siz kelsa = eski firmware (< 1.3.0). */
   phase: z.literal("verify").optional(),
   timeoutMs: z.number().int().positive(),
 });
@@ -244,8 +251,9 @@ export const Commands = {
   // Host Noise static key orqali aniqlanadi (hostId yo'q).
   GET_STATUS: { params: Empty, result: Status, confirm: false },
   PAIR_HOST: { params: Empty, result: Empty, confirm: true },
-  // v0.11: PAIR_HOST kutayotganda foydalanuvchining kod tanlovi. match=true -> darhol pin (tugmasiz), PAIR_HOST {};
-  // match=false -> PAIR_HOST USER_REJECTED. Boshqa paytda INVALID_STATE. Javob darhol keladi (tasdiq bosqichi yo'q).
+  // v0.11: PAIR_HOST kutayotganda foydalanuvchining kod tanlovi. match=true -> 1.4.0+: tugma bosqichi, keyin
+  // PAIR_HOST {} / USER_REJECTED / TIMEOUT (1.3.0: darhol pin); match=false -> PAIR_HOST USER_REJECTED.
+  // Boshqa paytda INVALID_STATE. PAIR_VERIFY'ning o'z javobi darhol keladi (tugma bosqichidan oldin).
   PAIR_VERIFY: { params: z.object({ match: z.boolean() }), result: Empty, confirm: false },
   ONBOARD: {
     params: z.object({ masterPassword: z.string().min(12).max(128) }),

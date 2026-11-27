@@ -4,15 +4,19 @@ import { toast } from "sonner";
 import { useDevice } from "@/entities/device";
 import { describeError } from "@/shared/lib/errors";
 import { Button } from "@/shared/ui/button";
-import { pairView } from "../model/pair-view";
+import { pairingHint, pairView } from "../model/pair-view";
 
-/** Kompyuterni qurilmaga ulash: qurilma ekranidagi 2 xonali kodni tanlash (to'g'ri tanlovdan keyin tugma kerak emas). */
+/**
+ * Kompyuterni qurilmaga ulash: qurilma ekranidagi 2 xonali kodni tanlash. To'g'ri tanlovdan keyin firmware 1.4.0+
+ * qurilma tugmasi bosilishini kutadi (1.3.0 tugmasiz ulaydi).
+ */
 export function PairDevice() {
   const pair = useDevice((s) => s.pair);
   const disconnect = useDevice((s) => s.disconnect);
   const pairChoices = useDevice((s) => s.pairChoices);
   const pairState = useDevice((s) => s.pairState);
   const pairChoose = useDevice((s) => s.pairChoose);
+  const firmware = useDevice((s) => s.status?.firmware);
   const [busy, setBusy] = useState(false);
   const [picked, setPicked] = useState(false);
   const pickedRef = useRef(false);
@@ -41,7 +45,7 @@ export function PairDevice() {
     void pairChoose(code);
   };
 
-  // Moslikni engine hal qiladi; "Ulanmoqda…" faqat shu urinishda tanlov qilingan va engine ogohlantirmaganda.
+  // Moslikni engine hal qiladi; "connecting" faqat shu urinishda tanlov qilingan va engine ogohlantirmaganda.
   const view = pairView({ pairState, choices: pairChoices, picked });
 
   const cancel = (
@@ -63,7 +67,7 @@ export function PairDevice() {
     return (
       <div role="status" className="flex items-center gap-3 rounded-lg border bg-muted/40 p-3">
         <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" aria-hidden />
-        <p className="text-sm font-medium">Ulanmoqda…</p>
+        <p className="text-sm font-medium">{pairingHint(firmware)}</p>
       </div>
     );
   }
@@ -80,8 +84,9 @@ export function PairDevice() {
             <p className="text-sm font-medium">Kod mos kelmadi.</p>
             <p>
               Ulanish rad etildi. Kimdir ulanishga aralashayotgan bo&apos;lishi mumkin: kabel va kompyuterni tekshirib,
-              qayta urinib ko&apos;ring. Agar qurilma ekranida baribir &quot;Ulandi&quot; chiqqan bo&apos;lsa, bu begona
-              ulanish belgisi — kirgandan keyin uni ulangan kompyuterlar ro&apos;yxatidan o&apos;chiring.
+              qayta urinib ko&apos;ring. Qurilma baribir tugma bosishni so&apos;rasa, tasdiqlamang. Ekranida
+              &quot;Ulandi&quot; chiqqan bo&apos;lsa, bu begona ulanish belgisi — kirgandan keyin uni ulangan
+              kompyuterlar ro&apos;yxatidan o&apos;chiring.
             </p>
           </div>
         </div>

@@ -10,7 +10,7 @@ export type Phase = "disconnected" | "connecting" | "pairing" | "factory" | "loc
 /**
  * v0.11 ulash oqimi bosqichi (engine'ning o'z bilimi; qurilma hodisalariga ishonilmaydi):
  * choosing — kod tanlovi; mismatch — tanlov mos kelmadi / "hech biri" (qayta urinishgacha saqlanadi).
- * Mos tanlovdan keyin alohida bosqich yo'q: qurilma tugmasiz pin qiladi, holat `idle` ga qaytadi.
+ * Mos tanlovdan keyin holat `idle` ga qaytadi (1.4.0+ tugma bosqichi uchun alohida engine holati yo'q).
  */
 export type PairState = "idle" | "choosing" | "mismatch";
 

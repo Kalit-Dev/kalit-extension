@@ -1,5 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { Commands, ConfirmInfo, PAIR_CODE_RE, PAIR_VERIFY_TIMEOUT_MS } from "./protocol";
+import { Commands, ConfirmInfo, FILL_CONFIRM_MIN_FIRMWARE, PAIR_CODE_RE, PAIR_VERIFY_TIMEOUT_MS, supportsFillConfirm, supportsPairVerify } from "./protocol";
+
+describe("v0.12 firmware gate", () => {
+  it("starts at 1.4.0", () => {
+    expect(FILL_CONFIRM_MIN_FIRMWARE).toEqual([1, 4, 0]);
+  });
+
+  it.each(["1.4.0", "mock-1.4.0", "1.10.0", "2.0.0"])("supportsFillConfirm(%j) is true", (fw) => {
+    expect(supportsFillConfirm(fw)).toBe(true);
+  });
+
+  it.each(["1.3.9", "mock-1.3.0", "0.9.9", "dev", "", undefined, null])("supportsFillConfirm(%j) is false", (fw) => {
+    expect(supportsFillConfirm(fw)).toBe(false);
+  });
+
+  it("leaves the pairing minimum at 1.3.0", () => {
+    expect(supportsPairVerify("1.3.0")).toBe(true);
+    expect(supportsPairVerify("1.2.9")).toBe(false);
+  });
+});
 
 describe("v0.11 pairing verify schema", () => {
   it("PAIR_VERIFY params accept {match:true} and reject {} and {match:'x'}", () => {

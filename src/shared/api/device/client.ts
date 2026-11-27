@@ -101,8 +101,9 @@ export class DeviceClient {
 
   /**
    * v0.11: PAIR_HOST + PAIR_VERIFY. PAIR_HOST ochiq turadi; `phase:"verify"` li CONFIRM_PENDING kelganda
-   * `choose` natijasi PAIR_VERIFY {match} bilan yuboriladi. match=true: qurilma tugmasiz darhol pin qiladi
-   * (kadrlar: CONFIRM_DONE, PAIR_VERIFY {}, PAIR_HOST {}).
+   * `choose` natijasi PAIR_VERIFY {match} bilan yuboriladi. match=true, firmware 1.4.0+: qurilma tugma bosilishini
+   * kutadi (kadrlar: PAIR_VERIFY {}, phase'siz CONFIRM_PENDING, CONFIRM_DONE, PAIR_HOST {} / USER_REJECTED / TIMEOUT);
+   * 1.3.0: tugmasiz darhol pin (kadrlar: CONFIRM_DONE, PAIR_VERIFY {}, PAIR_HOST {}). Ikkalasida natija PAIR_HOST'dan.
    *
    * Mos kelmadi (`choose` -> false / xato): PAIR_VERIFY {match:false} yuboriladi va DARHOL USER_REJECTED
    * (`choose` DeviceError tashlasa — o'sha xato) qaytariladi; PAIR_HOST'ning keyingi natijasi yutiladi.
@@ -183,7 +184,7 @@ export class DeviceClient {
     const timeoutMs = cmd === "CHANGE_MASTER"
       ? CONFIRM_TIMEOUT_MS + 2 * KDF_TIMEOUT_MS
       : cmd === "PAIR_HOST"
-      ? PAIR_VERIFY_TIMEOUT_MS + 2_000 // v0.11: faqat kod tanlovi; match=true dan keyin tugma bosqichi yo'q
+      ? PAIR_VERIFY_TIMEOUT_MS + CONFIRM_TIMEOUT_MS + 2_000 // kod tanlovi + (1.4.0+) tugma bosqichi
       : cmd === "EXPORT_BEGIN" || cmd === "RESTORE_BEGIN"
       ? CONFIRM_TIMEOUT_MS + BACKUP_KDF_TIMEOUT_MS
       : def.confirm

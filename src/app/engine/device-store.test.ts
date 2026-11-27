@@ -47,6 +47,16 @@ function autoPress(device: MockTransport) {
   );
 }
 
+/** Faqat pairing tugma bosqichini (phase'siz "pair") qisqa bosish bilan qabul qiladi; kodni test o'zi tanlaydi. */
+function pressOnButtonStep(device: MockTransport) {
+  useDevice.getState().client!.onEvent((e) => {
+    if (e.event === "CONFIRM_PENDING" && !e.data.phase) queueMicrotask(() => device.press("short"));
+  });
+}
+
+/** Mock qurilmaning 10 s tugma taymerini darhol tugatadi (private maydon, faqat test uchun). */
+const expireButtonStep = (d: MockTransport) => (d as unknown as { pending(r: "timeout"): void }).pending("timeout");
+
 /** Engine kod variantlarini ko'rsatguncha kutadi. */
 const choicesShown = () => vi.waitFor(() => expect(useDevice.getState().pairChoices).not.toBeNull());
 
@@ -287,8 +297,9 @@ describe("device store: v0.11 pairing code choice", () => {
   /** Mock qurilmaning o'z hisoblagan SAS kodi (private maydon, faqat test uchun). */
   const deviceSas = (d: MockTransport) => d as unknown as { sas: string };
 
-  it("pair exposes 3 choices incl. the local code and pins after choosing it (no button press)", async () => {
+  it("pair exposes 3 choices incl. the local code and pins after choosing it and pressing the button", async () => {
     const device = await connected();
+    pressOnButtonStep(device);
     const local = useDevice.getState().pairingCode!;
     expect(local).toMatch(/^\d{2}$/);
     expect(local).toBe(deviceSas(device).sas); // halol qurilma: bir xil handshake hash
@@ -344,6 +355,7 @@ describe("device store: v0.11 pairing code choice", () => {
     expect(useDevice.getState().status?.hostTrusted).toBe(false);
 
     // mahalliy kodni tanlash qurilma e'lon qilgan kodga bog'liq emas
+    pressOnButtonStep(device);
     const p2 = useDevice.getState().pair();
     await choicesShown();
     await useDevice.getState().pairChoose(local);
@@ -352,7 +364,7 @@ describe("device store: v0.11 pairing code choice", () => {
   });
 
   it("retries in the same session expose the same choice set (decoys do not reveal the real code)", async () => {
-    await connected();
+    pressOnButtonStep(await connected());
     const local = useDevice.getState().pairingCode!;
     const p1 = code(useDevice.getState().pair());
     await choicesShown();
@@ -414,20 +426,71 @@ describe("device store: v0.11 pairing code choice", () => {
     expect(await getPinnedDeviceKey()).toHaveLength(32); // TOFU pin ulanishda; host esa ishonchli emas
   });
 
-  it("verify phase does not set pending; there is no press phase", async () => {
-    await connected();
-    const seen: { phase: string; pending: boolean }[] = [];
+  it("neither the verify nor the button phase sets pending (the device code stays out of the snapshot)", async () => {
+    const device = await connected();
+    const seen: { phase: string; pending: unknown; snapshot: unknown }[] = [];
     useDevice.getState().client!.onEvent((e) => {
       if (e.event !== "CONFIRM_PENDING") return;
       queueMicrotask(() => {
-        seen.push({ phase: e.data.phase ?? "press", pending: useDevice.getState().pending !== null });
+        seen.push({ phase: e.data.phase ?? "press", pending: useDevice.getState().pending, snapshot: engineSnapshot().pending });
         if (e.data.phase === "verify") void useDevice.getState().pairChoose(useDevice.getState().pairingCode);
+        else device.press("short");
       });
     });
     await useDevice.getState().pair();
-    // pair oqimi o'z UI'siga ega: verify bosqichi umumiy tugma overlay'ini (`pending`) ochmaydi; tugma bosqichi yo'q
-    expect(seen).toEqual([{ phase: "verify", pending: false }]);
+    // pair oqimi o'z UI'siga ega: hech bir bosqich umumiy tugma overlay'ini (`pending`) ochmaydi
+    expect(seen).toEqual([
+      { phase: "verify", pending: null, snapshot: null },
+      { phase: "press", pending: null, snapshot: null },
+    ]);
     expect(useDevice.getState().pending).toBeNull();
+    expect(useDevice.getState().status?.hostTrusted).toBe(true);
+  });
+
+  it.each([
+    ["long press", "USER_REJECTED"],
+    ["no press", "TIMEOUT"],
+  ])("button step: %s -> %s, host stays untrusted, no mismatch warning", async (how, expected) => {
+    const device = await connected();
+    useDevice.getState().client!.onEvent((e) => {
+      if (e.event !== "CONFIRM_PENDING" || e.data.phase) return;
+      queueMicrotask(() => (how === "long press" ? device.press("long") : expireButtonStep(device)));
+    });
+    const p = code(useDevice.getState().pair());
+    await choicesShown();
+    await useDevice.getState().pairChoose(useDevice.getState().pairingCode);
+    expect(await p).toBe(expected);
+    expect(useDevice.getState().pairState).toBe("idle");
+    expect(useDevice.getState().pairChoices).toBeNull();
+    await useDevice.getState().refresh();
+    expect(useDevice.getState().status?.hostTrusted).toBe(false);
+    expect(useDevice.getState().phase).toBe("pairing");
+  });
+
+  it("disconnect during the button step rejects pair and pins nothing", async () => {
+    const device = await connected();
+    let button = false;
+    useDevice.getState().client!.onEvent((e) => {
+      if (e.event === "CONFIRM_PENDING" && !e.data.phase) button = true;
+    });
+    const p = code(useDevice.getState().pair());
+    await choicesShown();
+    await useDevice.getState().pairChoose(useDevice.getState().pairingCode);
+    await vi.waitFor(() => expect(button).toBe(true));
+    await useDevice.getState().disconnect();
+    expect(await p).not.toBeNull();
+    await connected(device); // phase "pairing": host hali ham ishonchsiz
+  });
+
+  it("fw 1.3.0: pairs without a button step", async () => {
+    await connected(new MockTransport({ fast: true, firmware: "mock-1.3.0" }));
+    const phases: (string | undefined)[] = [];
+    useDevice.getState().client!.onEvent((e) => e.event === "CONFIRM_PENDING" && phases.push(e.data.phase));
+    const p = useDevice.getState().pair();
+    await choicesShown();
+    await useDevice.getState().pairChoose(useDevice.getState().pairingCode);
+    await p;
+    expect(phases).toEqual(["verify"]);
     expect(useDevice.getState().status?.hostTrusted).toBe(true);
   });
 
@@ -440,7 +503,7 @@ describe("device store: v0.11 pairing code choice", () => {
   });
 
   it("snapshot has no pairingCode field", async () => {
-    await connected();
+    pressOnButtonStep(await connected());
     const p = useDevice.getState().pair();
     await choicesShown();
     const snap = engineSnapshot();
@@ -479,8 +542,8 @@ describe("device store: pair safety (final review fixes)", () => {
     expect(useDevice.getState().pending).not.toHaveProperty("code");
   });
 
-  it("pairState: idle -> choosing -> idle after picking the LOCAL code (no 'confirming' state, no button phase)", async () => {
-    await connected();
+  it("pairState: idle -> choosing -> idle after picking the LOCAL code (no extra engine state for the button step)", async () => {
+    pressOnButtonStep(await connected());
     const states: string[] = [];
     unsubs.push(useDevice.subscribe((s, prev) => s.pairState !== prev.pairState && states.push(s.pairState)));
     const phases: (string | undefined)[] = [];
@@ -493,7 +556,7 @@ describe("device store: pair safety (final review fixes)", () => {
     expect(useDevice.getState().pairChoices).toBeNull();
     await p;
     expect(states).toEqual(["choosing", "idle"]);
-    expect(phases).toEqual(["verify"]);
+    expect(phases).toEqual(["verify", undefined]);
     expect(useDevice.getState().status?.hostTrusted).toBe(true);
     expect(useDevice.getState().phase).toBe("factory");
   });

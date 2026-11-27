@@ -172,16 +172,18 @@ export const useDevice = create<DeviceStore>()((set, get) => {
         const c = new DeviceClient(secure);
         c.onEvent((e) => {
           if (e.event === "CONFIRM_PENDING") {
-            // v0.11: "pair" hech qachon umumiy overlay'ga tushmaydi — ulash oqimining o'z UI'si bor va qaysi bosqich
-            // ekanini engine o'zi biladi (`pairState`). Aks holda MITM bosqichsiz "pair" hodisasi bilan haqiqiy
-            // OLED kodini overlay'da ko'rsatib, foydalanuvchini aldashi mumkin edi.
+            // v0.11: "pair" (verify ham, 1.4.0'ning phase'siz tugma bosqichi ham) hech qachon umumiy overlay'ga
+            // tushmaydi — ulash oqimining o'z UI'si bor va qaysi bosqich ekanini engine o'zi biladi (`pairState`).
+            // Aks holda MITM bosqichsiz "pair" hodisasi bilan haqiqiy OLED kodini overlay'da ko'rsatib,
+            // foydalanuvchini aldashi mumkin edi.
             if (e.data.action === "pair") return;
             // Qurilma yuborgan `code` ishonchsiz va boshqa amallarda ishlatilmaydi: overlay'ga o'tkazilmaydi.
             const info = { ...e.data };
             delete info.code;
             set({ pending: { ...info, expiresAt: Date.now() + info.timeoutMs } });
           } else if (e.event === "CONFIRM_DONE") {
-            // Verify bosqichi qurilmada tugagan bo'lishi mumkin (taymer): ochiq tanlov ham yopiladi.
+            // Verify bosqichi qurilmada tugagan bo'lishi mumkin (taymer): ochiq tanlov ham yopiladi. Tugma bosqichining
+            // CONFIRM_DONE'i tanlovdan keyin keladi, u paytda ochiq tanlov yo'q.
             cancelChoice(new DeviceError("TIMEOUT"));
             set({ pending: null, pairChoices: null });
           } else if (e.event === "LOCKED") {
@@ -270,8 +272,8 @@ export const useDevice = create<DeviceStore>()((set, get) => {
       const w = choiceWaiter;
       if (!w) return; // kutilayotgan tanlov yo'q — no-op
       choiceWaiter = null;
-      // Moslikni engine o'zi hal qiladi (mahalliy kod bilan). Mos kelsa qurilma tugmasiz darhol pin qiladi (v0.11,
-      // firmware 1.3.0): alohida tugma bosqichi yo'q — UI pair() tugaguncha "Ulanmoqda…" ko'rsatadi.
+      // Moslikni engine o'zi hal qiladi (mahalliy kod bilan). Mos kelsa: firmware 1.4.0+ tugma bosilishini kutadi,
+      // 1.3.0 darhol pin qiladi. Engine'da alohida holat yo'q — UI pair() tugaguncha matnni firmware versiyasidan oladi.
       const local = get().pairingCode;
       const matched = code !== null && local !== null && code === local;
       set({ pairChoices: null, pairState: matched ? "idle" : "mismatch" });

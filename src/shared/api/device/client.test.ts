@@ -255,25 +255,29 @@ describe("pair() (v0.11 PAIR_VERIFY)", () => {
   }
   const verifyEvent = (d: Record<string, unknown>) => ({ event: "CONFIRM_PENDING", data: { action: "pair", timeoutMs: 30_000, ...d } });
 
-  it("gives PAIR_HOST the verify window plus a margin, but no button window", async () => {
+  it("gives PAIR_HOST both windows: still waiting at 39 s (verify 30 s + button 10 s)", async () => {
     vi.useFakeTimers();
     const { t } = recording();
     const client = new DeviceClient(t);
     const p = client.pair(() => true);
     t.reply(verifyEvent({ code: "12", phase: "verify" }));
-    await vi.advanceTimersByTimeAsync(31_000);
+    await vi.advanceTimersByTimeAsync(39_000);
     t.reply({ id: 2, ok: true, result: {} });
     t.reply({ id: 1, ok: true, result: {} });
     await expect(p).resolves.toBeUndefined();
   });
 
-  it("PAIR_HOST times out after the verify window + 2 s (no press phase to wait for)", async () => {
+  it("PAIR_HOST times out after the verify window + button window + 2 s", async () => {
     vi.useFakeTimers();
     const { t } = recording();
     const client = new DeviceClient(t);
+    let settled = false;
     const p = client.call("PAIR_HOST", {});
+    void p.catch(() => (settled = true));
     const assertion = expect(p).rejects.toMatchObject({ code: "TIMEOUT" });
-    await vi.advanceTimersByTimeAsync(32_001);
+    await vi.advanceTimersByTimeAsync(41_999);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(2);
     await assertion;
   });
 
@@ -287,7 +291,36 @@ describe("pair() (v0.11 PAIR_VERIFY)", () => {
     await assertion;
   });
 
-  it("no-press wire order: CONFIRM_DONE, PAIR_VERIFY {}, PAIR_HOST {} -> resolves", async () => {
+  it("button wire order (fw 1.4.0): PAIR_VERIFY {}, phase-less pair pending, CONFIRM_DONE, PAIR_HOST {} -> resolves", async () => {
+    const { t, sent } = recording();
+    const choose = vi.fn(() => true);
+    const client = new DeviceClient(t);
+    const p = client.pair(choose);
+    t.reply(verifyEvent({ code: "07", phase: "verify" }));
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    t.reply({ id: 2, ok: true, result: {} });
+    t.reply(verifyEvent({ code: "07", timeoutMs: 10_000 })); // tugma bosqichi: ikkinchi tanlov so'ralmaydi
+    t.reply({ event: "CONFIRM_DONE" });
+    t.reply({ id: 1, ok: true, result: {} });
+    await expect(p).resolves.toBeUndefined();
+    expect(choose).toHaveBeenCalledTimes(1);
+    expect(sent).toHaveLength(2);
+  });
+
+  it.each(["USER_REJECTED", "TIMEOUT"])("button step ending in %s rejects pair with it", async (error) => {
+    const { t, sent } = recording();
+    const client = new DeviceClient(t);
+    const p = client.pair(() => true);
+    t.reply(verifyEvent({ code: "07", phase: "verify" }));
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    t.reply({ id: 2, ok: true, result: {} });
+    t.reply(verifyEvent({ code: "07", timeoutMs: 10_000 }));
+    t.reply({ event: "CONFIRM_DONE" });
+    t.reply({ id: 1, ok: false, error });
+    await expect(p).rejects.toMatchObject({ code: error });
+  });
+
+  it("buttonless wire order (fw 1.3.0): CONFIRM_DONE, PAIR_VERIFY {}, PAIR_HOST {} -> resolves", async () => {
     const { t, sent } = recording();
     const client = new DeviceClient(t);
     const p = client.pair((info) => info.code === "07");

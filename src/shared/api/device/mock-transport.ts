@@ -4,7 +4,7 @@ import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import { computeTotp } from "@/shared/lib/totp";
 import { decode, encode } from "./cbor";
 import { generateKeyPair, NoiseSession, pairingCode, type CipherState, type KeyPair } from "./noise";
-import { CONFIRM_TIMEOUT_MS, LIST_PAGE_SIZE, PAIR_VERIFY_TIMEOUT_MS, MAX_ENTRIES, TOTP_PERIOD, TOTP_SEED_MAX, TOTP_SEED_MIN, type ConfirmInfo, type DeviceState, type EntryMeta, type ErrorCode } from "./protocol";
+import { CONFIRM_TIMEOUT_MS, LIST_PAGE_SIZE, PAIR_VERIFY_TIMEOUT_MS, MAX_ENTRIES, TOTP_PERIOD, TOTP_SEED_MAX, TOTP_SEED_MIN, supportsFillConfirm, type ConfirmInfo, type DeviceState, type EntryMeta, type ErrorCode } from "./protocol";
 import { generate, genValid, type GenSpec } from "./device-generator";
 import { isWeakPassword } from "./device-strength";
 import { hostMatchesSite, originHost, siteValid } from "./site-rules";
@@ -24,8 +24,8 @@ const GUARD_MS = 500;
 const IMPORT_SESSION_MS = 120_000;
 const BACKUP_SESSION_MS = 120_000;
 const BACKUP_ITER = 200_000;
-/** v0.11 PAIR_VERIFY firmware 1.3.0 dan boshlab (engine pair() shu versiyani talab qiladi). */
-const FIRMWARE = "mock-1.3.0";
+/** v0.12 (firmware 1.4.0): pairing'da kod tanlovidan keyin tugma bosqichi. */
+const FIRMWARE = "mock-1.4.0";
 /** v0.10: AUDIT_PASSWORDS bir javobda eng ko'pi bilan shuncha bayroqli yozuv (firmware kAuditPage). */
 const AUDIT_PAGE = 64;
 
@@ -159,9 +159,9 @@ export class MockTransport implements RawTransport {
 
   private pending: ((r: ConfirmResult) => void) | null = null;
   private pendingSince = 0;
-  /** v0.11: PAIR_HOST kod tanlovini (PAIR_VERIFY) kutmoqda. Tugma bu bosqichda ishlamaydi (va pair'da tugma bosqichi yo'q). */
+  /** v0.11: PAIR_HOST kod tanlovini (PAIR_VERIFY) kutmoqda. Tugma bu bosqichda ishlamaydi. */
   private verifying: ((r: boolean | "timeout") => void) | null = null;
-  /** PAIR_VERIFY javobi CONFIRM_DONE'dan keyin, PAIR_HOST javobidan oldin yuboriladi (firmware kabi). */
+  /** PAIR_VERIFY javobi tugma bosqichidan (yoki PAIR_HOST javobidan) oldin yuboriladi (firmware kabi). */
   private verifyReply: (() => void) | null = null;
 
   constructor({ fast = false, firmware = FIRMWARE }: MockOptions = {}) {
@@ -314,9 +314,14 @@ export class MockTransport implements RawTransport {
       case "PAIR_HOST": {
         if (isTrusted) return {};
         if (this.pending) throw new Fault("BUSY");
+        // Faqat PAIR_HOST kelgan Noise kanalining host kaliti pin qilinadi.
+        const key = this.hostKey!;
+        const name = this.hostName;
         const match = await this.verifyCode();
-        // v0.11 (firmware 1.3.0): tugma bosqichi yo'q. Kadrlar: CONFIRM_DONE, PAIR_VERIFY {}, keyin PAIR_HOST.
-        this.emitSecure({ ev: "CONFIRM_DONE" });
+        // 1.4.0+: mos tanlovdan keyin tugma bosqichi (uning o'z CONFIRM_DONE'i bor). Mos kelmasa yoki 1.3.0'da
+        // verify ekrani shu yerda yopiladi: CONFIRM_DONE, PAIR_VERIFY {}, keyin PAIR_HOST.
+        const press = match && supportsFillConfirm(this.firmware);
+        if (!press) this.emitSecure({ ev: "CONFIRM_DONE" });
         const reply = this.verifyReply;
         this.verifyReply = null;
         if (reply) {
@@ -324,10 +329,10 @@ export class MockTransport implements RawTransport {
           await wait(0);
         }
         if (!match) throw new Fault("USER_REJECTED");
-        // match=true: darhol pin (faqat shu Noise kanalining host kaliti).
+        if (press) await this.confirm({ action: "pair", code: this.sas }); // rad / timeout: hech narsa pin qilinmaydi
         let slot = this.slots.indexOf(null);
         if (slot < 0) slot = this.slots.reduce((m, h, i) => (h!.seq < this.slots[m]!.seq ? i : m), 0); // eng eskisi chiqariladi
-        this.slots[slot] = { key: this.hostKey!, name: this.hostName, seq: this.seq++ };
+        this.slots[slot] = { key, name, seq: this.seq++ };
         return {};
       }
 

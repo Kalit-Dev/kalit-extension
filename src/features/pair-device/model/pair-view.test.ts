@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { pairView } from "./pair-view";
+import { pairingHint, pairView } from "./pair-view";
 
 const CHOICES = ["11", "22", "33"];
+
+describe("pairingHint", () => {
+  it.each(["1.4.0", "mock-1.4.0", "2.0.0"])("firmware %j asks for the device button", (fw) => {
+    expect(pairingHint(fw)).toBe("Qurilmada tugmani bosing");
+  });
+  it.each(["1.3.0", "mock-1.3.0", "", undefined, null])("firmware %j keeps the buttonless text", (fw) => {
+    expect(pairingHint(fw)).toBe("Ulanmoqda…");
+  });
+});
 
 describe("pairView", () => {
   it("is idle when the engine is idle", () => {
