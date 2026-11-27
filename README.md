@@ -26,7 +26,7 @@ va to'liq boshqaruv sahifasini beradi. Qurilma dasturi: [kalit-firmware](https:/
 | Imkoniyat | Tavsif |
 |---|---|
 | **Parollar qurilmada** | Parollar, loginlar va yozuvlar faqat Kalit qurilmasida shifrlangan holda turadi. Extension ularni diskka yozmaydi. |
-| **Avto-to'ldirish** | Login formalarni topadi, kirish maydonida taklif chiqaradi va qurilmada tugma bosilgach to'ldiradi. |
+| **Avto-to'ldirish** | Login formalarni topadi, kirish maydonida taklif chiqaradi va qurilmada tugma bosilgach to'ldiradi. Tasdiqni alohida veb yozuv uchun o'chirish mumkin (firmware 1.4.0+, [xavfi](#tugmasiz-autofill-va-qolgan-xavf)). |
 | **Saqlash taklifi** | Yangi login yuborilganda "Saqlansinmi?" so'raydi. Saqlamaslik kerak bo'lgan saytlarni belgilash mumkin. |
 | **Yozuv turlari** | Veb parollar, maxfiy yozuvlar (Wi-Fi, SSH kaliti kabi saytga bog'lanmagan sirlar), 2FA (TOTP) kodlari va maxfiy eslatmalar. |
 | **Qurilmada yaratish** | Parol, PIN yoki so'zlardan iborat parol qurilmaning o'zida yaratiladi va kompyuterga chiqmaydi. |
@@ -41,13 +41,14 @@ va to'liq boshqaruv sahifasini beradi. Qurilma dasturi: [kalit-firmware](https:/
 ### Foydalanuvchi uchun
 
 Talablar: Chrome yoki Chromium asosidagi brauzer (116+, Web Serial bilan), data USB kabel va Kalit qurilmasi
-(firmware **1.3.0 yoki yangi**).
+(firmware **1.3.0 yoki yangi**; juftlashdagi tugma bosqichi va tugmasiz autofill uchun **1.4.0+**).
 
 1. [Releases](https://github.com/Kalit-Dev/kalit-extension/releases) sahifasidan `kalit-extension-vX.Y.Z.zip` ni yuklab,
    doimiy papkaga chiqaring (papkani keyin o'chirmang).
 2. `chrome://extensions` → **Developer mode** → **Load unpacked** → chiqarilgan papka.
 3. Kalit ikonkasini toolbar'ga mahkamlang, ustiga bosing va **USB orqali ulash** ni tanlang.
-4. Qurilmani ulang, kompyuterda OLED'dagi 2 xonali kodga mos variantni tanlang (juftlash), master parol o'rnating.
+4. Qurilmani ulang, kompyuterda OLED'dagi 2 xonali kodga mos variantni tanlang va qurilma tugmasini 10 soniya ichida
+   qisqa bosing (juftlash; firmware 1.3.0 da tugma bosqichi yo'q), so'ng master parol o'rnating.
 
 Batafsil: [docs/INSTALL.md](docs/INSTALL.md).
 
@@ -64,25 +65,58 @@ So'ng `chrome://extensions` → **Load unpacked** → `dist/` papkasi.
 
 - **Parollar kompyuterda saqlanmaydi.** Extension'da faqat metadata (sayt, login, nom) xotirada turadi. Parol, eslatma va
   2FA kodi faqat kerak bo'lgan lahzada olinadi va state bilan birga o'chadi.
-- **Har bir sezgir amal qurilmada tugma bilan tasdiqlanadi** (parolni olish, saqlash, o'chirish, yangilash, 2FA kodi).
-  Tasdiq 10 soniya kutadi, so'ng rad etiladi.
+- **Sezgir amallar qurilmada tugma bilan tasdiqlanadi** (parolni olish va ko'rsatish, saqlash, o'chirish, yangilash,
+  eslatma, 2FA kodi, yangi kompyuterni ulash). Tasdiq 10 soniya kutadi, so'ng rad etiladi. Import, zaxira va tiklash
+  bitta tasdiq bilan ishlaydi. Autofill'da ham tasdiq har bir yozuvda standart holatda yoqiq; faqat uni alohida veb
+  yozuv uchun [o'chirish mumkin](#tugmasiz-autofill-va-qolgan-xavf).
 - **Shifrlangan kanal.** Extension va qurilma orasida `Noise_XX_25519_ChaChaPoly_SHA256`; xabarlar CBOR.
 - **Origin extension tomonidan aniqlanadi** (`sender.tab.url`), sahifa yuborgan ma'lumotdan emas. Qurilma domenni
   yana o'zi tekshiradi.
-- **Juftlash kodi.** Yangi kompyuter ulanganda qurilma OLED'da 2 xonali kod ko'rsatadi; extension uchta variant (bittasi
-  haqiqiy) va "Hech biri mos emas" tugmasini chiqaradi. Tugma bosilmaydi: to'g'ri kod tanlansa, ulanish darhol yakunlanadi.
+- **Juftlash.** Yangi kompyuter ulanganda qurilma OLED'da 2 xonali kod ko'rsatadi; extension uchta variant (bittasi
+  haqiqiy) va "Hech biri mos emas" tugmasini chiqaradi. Firmware 1.4.0+ da to'g'ri tanlovdan keyin 10 soniya ichida
+  qurilma tugmasi qisqa bosilishi shart, aks holda hech narsa saqlanmaydi. Firmware 1.3.0 da tugma bosqichi yo'q: to'g'ri
+  kod tanlansa, ulanish darhol yakunlanadi.
 - **Tarmoq so'rovi yo'q.** Extension o'z serveriga ulanmaydi, telemetriyasi yo'q. Yagona istisno: siz "Yangilanishni
   tekshirish" ni bosganingizda GitHub'dan firmware yuklab olinadi. [Maxfiylik siyosati](docs/PRIVACY.md).
 
 **Cheklovlar (ongli qarorlar):**
 
-- Juftlash kodi atigi 2 xonali (~6.6 bit) va tanlov natijasini qurilma tekshira olmaydi. Shuning uchun extension va
-  qurilma orasidagi faol MITM yoki buzilgan kompyuter o'zini jismoniy ishtiroksiz pin qila oladi. Pin qilingan host
-  baribir vault'ni **master parolsiz** ocha olmaydi va har amal tugma talab qiladi.
+- Juftlash kodi atigi 2 xonali (~6.6 bit) va tanlov natijasini qurilma tekshira olmaydi. Firmware 1.4.0+ da extension va
+  qurilma orasidagi faol MITM yoki buzilgan kompyuter tugma bosqichigacha yetib bora oladi, lekin bosishsiz o'zini ulay
+  olmaydi: siz boshlamagan yoki kodi mos kelmagan so'rovni **tasdiqlamang**. Firmware 1.3.0 da bunday vositachi o'zini
+  jismoniy ishtiroksiz pin qila oladi.
+- Pin qilingan host qulflangan vault'ni **master parolsiz** ocha olmaydi, lekin ulanish ochiq vault'ni qulflamaydi.
+  Tasdig'i yoqiq amallar baribir qurilmada tugma talab qiladi.
 - "Kod mos kelmadi" chiqqan bo'lsa-yu, OLED'da "Ulandi" ko'rinsa, bu begona ulanish belgisi: hostni
   **Sozlamalar → Hostlar** bo'limida bekor qiling.
 - Zaxira paroli tiklanmaydi: yo'qolsa, zaxira fayli ochilmaydi.
 - Firmware < 1.3.0 bilan juftlash boshlanmaydi; extension firmware'ni yangilashni so'raydi.
+
+### Tugmasiz autofill va qolgan xavf
+
+Yozuv formasida (faqat veb yozuv, firmware 1.4.0+) **"Autofill'da qurilmada tasdiq so'ralsin"** belgisini olib tashlash
+mumkin. O'chirishning o'zi qurilmada tugma bilan tasdiqlanadi (`TASDIQSIZ QILISH` ekrani). Standart holat, barcha eski
+yozuvlar va qolgan amallar (parolni ko'rsatish, 2FA kodi, eslatma, saqlash, yangilash, o'chirish) tugma bilan qoladi.
+
+- Qurilma parolni tugmasiz faqat shunda beradi: vault ochiq, kompyuter ishonchli, sayt manzili yozuvga mos, so'rov
+  autofill uchun va oldingi tugmasiz fill'dan kamida 3 soniya o'tgan. Aks holda tugma so'raladi.
+- Har tugmasiz fill'ni qurilma bildiradi: OLED'da `AVTO TO'LDIRISH` (sayt va login), qisqa chiyillash va LED.
+- Inline menyudan bunday yozuvni tanlash faqat menyu kamida 500 ms to'liq ko'rinib, joyidan siljimagan bo'lsa qabul
+  qilinadi; tekshirib bo'lmasa, popup'dagi "To'ldirish" ishlatiladi.
+- Sayti umumiy hosting suffiksi bo'lgan yozuvda (`github.io`, `vercel.app`, `pages.dev`) tasdiqni o'chirib bo'lmaydi.
+  Yozuv domeni ostidagi ijarachi hostidagi sahifada (Public Suffix List bo'yicha) tugma so'raladi.
+
+**Qolgan xavf:**
+
+- Ishonchli host kalitini o'g'irlagan yoki ishlab turgan ulanishni egallagan zararli dastur, vault ochiq turganda,
+  tasdig'i o'chirilgan yozuvlar parolini tugmasiz (3 soniyada bittadan) olishi mumkin. Qurilmadagi signal faqat
+  sezdiradi, to'xtatmaydi.
+- Saqlangan domenning istalgan subdomeni tugmasiz fill oladi.
+- Public Suffix List'da belgilanmagan ijarachi hostlar oddiy subdomen hisoblanadi.
+- Saqlangan saytning o'z origin'idagi zararli sahifa menyu siljishi tekshiruvini aylanib o'tishi mumkin (menyuni o'zi
+  iframe'ga joylab yoki siljishni har kadrdagi tekshiruvdan yashirib).
+
+Shuning uchun bank va asosiy pochta kabi muhim hisoblarda tasdiqni **yoqiq qoldiring**.
 
 ## Interfeyslar
 
@@ -136,9 +170,10 @@ Host Noise static public key orqali aniqlanadi; qurilma 4 tagacha hostni pin qil
 | [v0.6](docs/protocol-v0.6.md) | Shifrlangan zaxira `EXPORT_*` / `RESTORE_*` | 0.5.0+ |
 | [v0.7](docs/protocol-v0.7.md) | 256 yozuv, sahifalangan `LIST`, `updatedAt`, auto-lock | 1.1.0+ |
 | [v0.8](docs/protocol-v0.8.md) | Maxfiy eslatma | 1.2.0+ |
-| [v0.9](docs/protocol-v0.9.md) | TOTP / 2FA kodlari (`GET_TOTP`) | 1.3.0 (hozirgi) |
-| [v0.10](docs/protocol-v0.10.md) | Qurilmada parol yaratish va tekshirish sozlamalari | 1.3.0 (hozirgi) |
+| [v0.9](docs/protocol-v0.9.md) | TOTP / 2FA kodlari (`GET_TOTP`) | 1.3.0+ |
+| [v0.10](docs/protocol-v0.10.md) | Qurilmada parol yaratish va tekshirish sozlamalari | 1.3.0+ |
 | [v0.11](docs/protocol-v0.11.md) | Juftlash kodini tasdiqlash (`PAIR_VERIFY`) | 1.3.0+ |
+| [v0.12](docs/protocol-v0.12.md) | Yozuv bo'yicha autofill tasdig'ini o'chirish, juftlashda tugma bosqichi | 1.4.0 (hozirgi) |
 
 Mantiqiy buyruqlar va sxemalar: `src/shared/api/device/protocol.ts`. v0.4 ham `docs/` papkasida.
 

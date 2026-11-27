@@ -1,5 +1,8 @@
 # Kalit protocol v0.11 (delta over v0.10)
 
+> Bu hujjat firmware **1.3.0** xulqini tasvirlaydi. "To'g'ri tanlovdan keyin tugma bosilmaydi" qarori 1.4.0 da bekor
+> qilingan: [protocol-v0.12.md](protocol-v0.12.md#pairing-tugma-bosqichi).
+
 Maqsad: pairing kodini (2 xonali SAS) majburiy solishtirish. Oldin kod OLED va extension'da ko'rinardi, lekin tugma
 bosish solishtirishni majburlamasdi: solishtirmasdan bosgan foydalanuvchi tekshirilmagan pairing'ni bexosdan qabul qilardi.
 Endi tanlov extension'da, va to'g'ri tanlovdan keyin **qurilmada tugma bosilmaydi** (egasining qarori): qurilma

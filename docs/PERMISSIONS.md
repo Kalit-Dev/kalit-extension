@@ -4,8 +4,24 @@ Text for the Chrome Web Store "Privacy practices" form. Each claim below was che
 
 ## Single purpose
 
-Kalit is the browser companion of a hardware password manager: it detects login forms, and after the user confirms on the
-physical Kalit device (USB, ESP32), fills in the credentials or offers to save new ones to the device.
+Kalit is the browser companion of a hardware password manager: it detects login forms, fills in the credentials the user
+picks from the physical Kalit device (USB, ESP32), or offers to save new ones to the device.
+
+## Confirmation on the device
+
+- By default every fill, and every reveal, save, update and delete, needs a button press on the device (a bulk import or a
+  backup restore is confirmed once). Pairing a new computer needs a code choice and then a button press within 10 seconds
+  (firmware 1.4.0+; firmware 1.3.0 pairs after the code choice alone).
+- The user can turn the autofill confirmation off for an individual website entry (firmware 1.4.0+); turning it off is
+  itself confirmed on the device. Such a fill happens without a button only while the device is unlocked, the computer is
+  trusted, the page origin matches the entry and at least 3 seconds passed since the previous button-free fill. The device
+  shows each one on its screen, chirps and blinks. In the inline menu the pick is accepted only after the menu was fully
+  visible and unmoved for 500 ms. Entries on shared-hosting suffixes cannot be switched off, and pages on tenant hosts
+  under an entry's domain get a button prompt.
+- Residual risks for such entries: a stolen trusted-host key or a hijacked live session can fetch their passwords one per
+  3 seconds; any subdomain of a saved domain, and tenant hosts that are not in the Public Suffix List, qualify; a hostile
+  page on the saved site's own origin can evade the menu movement check (by framing the menu itself or hiding the movement
+  from the per-frame check). Important accounts (banking, primary email) should keep confirmation on.
 
 ## Permission justifications
 
@@ -17,7 +33,8 @@ physical Kalit device (USB, ESP32), fills in the credentials or offers to save n
   The MV3 service worker is suspended after about 30 seconds and the popup closes, either of which would drop the connection.
 - **favicon**: Shows the website's icon next to each entry via the `/_favicon/` endpoint (Chrome's local cache; no network request by the extension).
 - **Host permissions `https://*/*`, `http://localhost/*`, `http://127.0.0.1/*`**: Required for the content script to find login
-  forms on any website, fill credentials after device approval, and show the inline menu and the save prompt (iframe
+  forms on any website, fill credentials the user picked (after approval on the device, unless the user turned confirmation
+  off for that entry), and show the inline menu and the save prompt (iframe
   `overlay.html`, exposed as a web-accessible resource to the same match patterns). The page origin is read from the tab URL
   and checked by the device. Plain `http://` is limited to localhost/127.0.0.1 for development; remote sites need HTTPS.
   Page content is never sent anywhere.

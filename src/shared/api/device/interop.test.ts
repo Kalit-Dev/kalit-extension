@@ -63,19 +63,47 @@ afterEach(async () => {
   await Promise.all(open.splice(0).map((t) => t.close()));
 });
 
-async function start(mode: "accept" | "reject") {
-  const state = mkdtempSync(path.join(tmpdir(), "kalit-interop-"));
+const freshState = () => mkdtempSync(path.join(tmpdir(), "kalit-interop-"));
+
+/** `state` + `identity` bir xil bo'lsa — o'sha qurilma va o'sha kompyuter (pair saqlanib qoladi). */
+async function start(mode: "accept" | "reject", { state = freshState(), identity = generateKeyPair() }: { state?: string; identity?: KeyPair } = {}) {
   const raw = new ProcessTransport(["--state", state, `--auto-confirm=${mode}`]);
   open.push(raw);
-  const secure = new SecureTransport(raw, generateKeyPair(), {
+  const secure = new SecureTransport(raw, identity, {
     pinnedDeviceKey: async () => null,
     pinDeviceKey: async () => undefined,
     hostName: "Interop Host",
     handshakeTimeoutMs: 3000,
   });
   await secure.open();
-  return { raw, secure, client: new DeviceClient(secure) };
+  return { raw, secure, client: new DeviceClient(secure), state, identity };
 }
+
+/** Tugma bosqichlari: `CONFIRM_PENDING` -> "action:site:username". */
+function confirmations(client: DeviceClient) {
+  const seen: string[] = [];
+  client.onEvent((e) => e.event === "CONFIRM_PENDING" && seen.push(`${e.data.action}:${e.data.site ?? ""}:${e.data.username ?? ""}`));
+  return seen;
+}
+
+/** Pairing hodisalari to'liq ketma-ketligi. */
+function pairingEvents(client: DeviceClient) {
+  const seen: { event: string; action?: string; phase?: string; code?: string; timeoutMs?: number }[] = [];
+  client.onEvent((e) => {
+    if (e.event === "CONFIRM_PENDING") {
+      const { action, phase, code: shown, timeoutMs } = e.data;
+      seen.push({ event: e.event, action, phase, code: shown, timeoutMs });
+    } else if (e.event === "CONFIRM_DONE") seen.push({ event: e.event });
+  });
+  return seen;
+}
+
+/** 1.4.0 pairing: kod tanlovi (tugma o'qilmaydi), keyin `phase`siz tugma bosqichi, keyin bitta CONFIRM_DONE. */
+const pairSequence = (sas: string) => [
+  { event: "CONFIRM_PENDING", action: "pair", phase: "verify", code: sas, timeoutMs: 30_000 },
+  { event: "CONFIRM_PENDING", action: "pair", phase: undefined, code: sas, timeoutMs: 10_000 },
+  { event: "CONFIRM_DONE" },
+];
 
 const code = async (p: Promise<unknown>) => {
   try {
@@ -88,7 +116,8 @@ const code = async (p: Promise<unknown>) => {
 
 /**
  * v0.11 pairing: foydalanuvchi qurilma ko'rsatgan kodni tanlaydi. Haqiqiy taqqoslash shu: qurilma e'lon qilgan
- * (ishonchsiz) kod host'ning o'zi hisoblagan `secure.pairingCode` bilan solishtiriladi.
+ * (ishonchsiz) kod host'ning o'zi hisoblagan `secure.pairingCode` bilan solishtiriladi. v0.12: to'g'ri tanlovdan keyin
+ * tugma bosqichi ham bor, shuning uchun muvaffaqiyat faqat `--auto-confirm=accept` bilan.
  */
 const pairMatching = (d: { client: DeviceClient; secure: SecureTransport }) =>
   d.client.pair(({ code: announced }) => d.secure.pairingCode !== null && announced === d.secure.pairingCode);
@@ -96,10 +125,10 @@ const pairMatching = (d: { client: DeviceClient; secure: SecureTransport }) =>
 describe.skipIf(!available)("interop with native firmware", () => {
   it("handshakes, pairs, onboards, stores and fills a credential", async () => {
     const { raw, secure, client } = await start("accept");
-    expect(secure.deviceInfo).toEqual({ fw: "1.3.0", name: "Kalit" });
+    expect(secure.deviceInfo).toEqual({ fw: "1.4.0", name: "Kalit" });
 
     const status = await client.call("GET_STATUS", {});
-    expect(status).toMatchObject({ state: "FACTORY", hostTrusted: false, firmware: "1.3.0" });
+    expect(status).toMatchObject({ state: "FACTORY", hostTrusted: false, firmware: "1.4.0" });
     expect(await code(client.call("LIST", {}))).toBe("NOT_TRUSTED");
 
     await pairMatching({ client, secure });
@@ -245,24 +274,28 @@ describe.skipIf(!available)("interop with native firmware", () => {
     expect(seen.slice(before)).toEqual(["save"]);
   }, 30_000);
 
-  it("pair: only the verify CONFIRM_PENDING then CONFIRM_DONE; matching choice pins with no button press", async () => {
-    // --auto-confirm=reject: agar qurilma tugma bosqichini boshlaganida, pairing rad etilardi
-    const { raw, secure, client } = await start("reject");
-    const seen: { event: string; action?: string; phase?: string; code?: string }[] = [];
-    client.onEvent((e) => {
-      if (e.event === "CONFIRM_PENDING") seen.push({ event: e.event, action: e.data.action, phase: e.data.phase, code: e.data.code });
-      else if (e.event === "CONFIRM_DONE") seen.push({ event: e.event });
-    });
+  it("pair: verify CONFIRM_PENDING, then the button CONFIRM_PENDING; a short press pins", async () => {
+    const { raw, secure, client } = await start("accept");
+    const seen = pairingEvents(client);
     await pairMatching({ client, secure });
     const local = secure.pairingCode!;
     expect(local).toMatch(/^\d{2}$/);
-    expect(seen).toEqual([
-      { event: "CONFIRM_PENDING", action: "pair", phase: "verify", code: local },
-      { event: "CONFIRM_DONE" },
-    ]);
+    expect(seen).toEqual(pairSequence(local));
     expect(raw.stderr).toMatch(/PAIR CODE \d{2}(?!\d)/);
     expect(raw.stderr).toContain(`PAIR CODE ${local}`);
     expect((await client.call("GET_STATUS", {})).hostTrusted).toBe(true);
+  }, 30_000);
+
+  it("matching choice but button rejected -> USER_REJECTED, nothing pinned (also after restart)", async () => {
+    const a = await start("reject");
+    const seen = pairingEvents(a.client);
+    expect(await code(pairMatching(a))).toBe("USER_REJECTED");
+    expect(seen).toEqual(pairSequence(a.secure.pairingCode!));
+    expect((await a.client.call("GET_STATUS", {})).hostTrusted).toBe(false);
+    expect(await code(a.client.call("LIST", {}))).toBe("NOT_TRUSTED");
+    await stop(a.raw);
+    const b = await start("accept", { state: a.state, identity: a.identity });
+    expect((await b.client.call("GET_STATUS", {})).hostTrusted).toBe(false);
   }, 30_000);
 
   it("wrong choice -> USER_REJECTED, no button phase, device still untrusted", async () => {
@@ -288,16 +321,98 @@ describe.skipIf(!available)("interop with native firmware", () => {
     expect(await code(client.call("LIST", {}))).toBe("NOT_TRUSTED");
   }, 30_000);
 
-  it("matching choice -> trusted without any press (persists across restart)", async () => {
-    const state = mkdtempSync(path.join(tmpdir(), "kalit-interop-"));
+  it("accepted pairing persists across restart (no new button press)", async () => {
+    const state = freshState();
     const profile = hostProfile();
-    const a = await startOn(state, profile, "reject"); // tugma bosilmaydi (bosilsa — rad)
+    const a = await startOn(state, profile);
     await pairMatching(a);
     expect((await a.client.call("GET_STATUS", {})).hostTrusted).toBe(true);
     await stop(a.raw);
-    const b = await startOn(state, profile, "accept");
+    const b = await startOn(state, profile, "reject"); // tugma bosilsa rad: ishonch saqlangan bo'lishi shart
     expect((await b.client.call("GET_STATUS", {})).hostTrusted).toBe(true);
   }, 30_000);
+});
+
+describe.skipIf(!available)("interop: v0.12 fill confirmation against the real firmware", () => {
+  const MASTER = "correct horse battery";
+  /** Firmware kSilentFillGapMs = 3000 (signal'dan keyin sanaladi); zaxira bilan. */
+  const AFTER_GAP_MS = 3_500;
+  const WEB = { origin: "https://example.com", site: "example.com" };
+
+  /** `accept` jarayonida pair + onboard; tasdig'i o'chiq ("ali") va yoqiq ("vali") yozuvlar. */
+  async function prepared() {
+    const d = await start("accept");
+    await pairMatching(d);
+    await d.client.call("ONBOARD", { masterPassword: MASTER });
+    const seen = confirmations(d.client);
+    const off = (await d.client.call("ADD_ENTRY", { ...WEB, username: "ali", password: "pw-off", fillConfirm: false })).entry;
+    const on = (await d.client.call("ADD_ENTRY", { ...WEB, username: "vali", password: "pw-on" })).entry;
+    return { d, seen, off, on };
+  }
+
+  /** O'sha qurilma va kompyuter, lekin har tugma so'rovi rad etiladi. */
+  async function restartRejecting(d: Awaited<ReturnType<typeof start>>) {
+    await stop(d.raw);
+    const r = await start("reject", { state: d.state, identity: d.identity });
+    expect((await r.client.call("GET_STATUS", {})).hostTrusted).toBe(true);
+    await r.client.call("UNLOCK", { masterPassword: MASTER });
+    return { ...r, seen: confirmations(r.client) };
+  }
+
+  it("button-free fill: no event only when flag off + purpose fill + origin match + 3 s gap", async () => {
+    const { d, seen, off, on } = await prepared();
+    expect(seen).toEqual(["unconfirm:example.com:ali", "save:example.com:vali"]);
+    expect(off.fillConfirm).toBe(false);
+    expect(on.fillConfirm).toBeUndefined();
+    const r = await restartRejecting(d);
+    const fill = (id: string, origin = "https://login.example.com") => r.client.call("GET_CREDENTIAL", { id, origin, purpose: "fill" });
+
+    // Hali birorta tugmasiz fill bo'lmagan: rad sababi faqat purpose yo'qligi / yozuv belgisi / origin.
+    expect(await code(r.client.call("GET_CREDENTIAL", { id: off.id, origin: WEB.origin }))).toBe("USER_REJECTED");
+    expect(await code(fill(on.id))).toBe("USER_REJECTED");
+    expect(await code(fill(off.id, "https://notexample.com"))).toBe("ORIGIN_MISMATCH");
+    expect(r.seen).toEqual(["fill:example.com:ali", "fill:example.com:vali"]);
+
+    r.seen.length = 0;
+    expect(await fill(off.id)).toEqual({ username: "ali", password: "pw-off" });
+    expect(r.seen).toEqual([]);
+    // 3 soniya o'tmagan: tugma so'raladi (bu jarayonda rad etiladi).
+    expect(await code(fill(off.id))).toBe("USER_REJECTED");
+    expect(r.seen).toEqual(["fill:example.com:ali"]);
+    await new Promise((res) => setTimeout(res, AFTER_GAP_MS));
+    r.seen.length = 0;
+    expect((await fill(off.id)).password).toBe("pw-off");
+    expect(r.seen).toEqual([]);
+
+    await r.client.call("LOCK", {});
+    expect(await code(fill(off.id))).toBe("LOCKED");
+  }, 60_000);
+
+  it("turning confirmation off asks \"unconfirm\"; re-enable and other edits ask \"update\"; combined or import is refused", async () => {
+    const { d, on } = await prepared();
+    const seen = confirmations(d.client);
+
+    // Boshqa o'zgarish bilan birga va import sessiyasida: tasdiq so'ralmasdan rad.
+    expect(await code(d.client.call("UPDATE_ENTRY", { id: on.id, username: "boshqa", fillConfirm: false }))).toBe("INVALID_STATE");
+    expect(seen).toEqual([]);
+    await d.client.call("IMPORT_BEGIN", { count: 1 });
+    expect(await code(d.client.call("ADD_ENTRY", { ...WEB, username: "imp", password: "pw", fillConfirm: false }))).toBe("INVALID_STATE");
+    expect(await d.client.call("IMPORT_END", {})).toEqual({ added: 0 });
+    expect(seen).toEqual(["import:1 ta yozuv:"]); // faqat import tasdig'i; "unconfirm" so'ralmagan
+
+    seen.length = 0;
+    expect((await d.client.call("UPDATE_ENTRY", { id: on.id, fillConfirm: false })).entry.fillConfirm).toBe(false);
+    expect((await d.client.call("UPDATE_ENTRY", { id: on.id, title: "Ish" })).entry.fillConfirm).toBe(false);
+    expect((await d.client.call("UPDATE_ENTRY", { id: on.id, fillConfirm: true })).entry.fillConfirm).toBeUndefined();
+    expect(seen).toEqual(["unconfirm:example.com:vali", "update:example.com:vali", "update:example.com:vali"]);
+
+    const r = await restartRejecting(d);
+    expect(await code(r.client.call("UPDATE_ENTRY", { id: on.id, fillConfirm: false }))).toBe("USER_REJECTED");
+    expect(await code(r.client.call("ADD_ENTRY", { ...WEB, username: "yangi", password: "pw", fillConfirm: false }))).toBe("USER_REJECTED");
+    expect(r.seen).toEqual(["unconfirm:example.com:vali", "unconfirm:example.com:yangi"]);
+    const after = (await r.client.call("LIST", {})).entries;
+    expect(after.map((e) => [e.username, e.fillConfirm]).sort()).toEqual([["ali", false], ["vali", undefined]]);
+  }, 60_000);
 });
 
 /** Host-side persistent view: same identity key + the same in-memory "pin store" across device restarts. */
@@ -477,7 +592,7 @@ describe.skipIf(!backupSupported)("interop: v0.6 encrypted backup against the re
     const seen: string[] = [];
     a.client.onEvent((e) => e.event === "CONFIRM_PENDING" && seen.push(`${e.data.action}:${e.data.site ?? ""}`));
     await a.client.call("ADD_ENTRY", { origin: "https://accounts.example.com", site: "example.com", username: "ali", password: "pw-ali" });
-    await a.client.call("ADD_ENTRY", { origin: "https://b.example.org", site: "example.org", username: "bob", password: "pw-bob" });
+    await a.client.call("ADD_ENTRY", { origin: "https://b.example.org", site: "example.org", username: "bob", password: "pw-bob", fillConfirm: false });
     await a.client.call("ADD_ENTRY", { kind: "secret", title: "Wi-Fi", username: "root", password: "pw-wifi", note: "parol: qog'oz yo'q ✓" });
     seen.length = 0;
 
@@ -486,7 +601,7 @@ describe.skipIf(!backupSupported)("interop: v0.6 encrypted backup against the re
     expect(file).toMatchObject({ format: "kalit-backup", version: 1, count: 3 });
     const raw = file.records.map((r) => new TextDecoder("latin1").decode(base64ToBytes(r))).join("|");
     expect(raw).not.toMatch(/example|pw-ali|pw-bob|pw-wifi|Wi-Fi|qog/);
-    for (const r of file.records) expect(base64ToBytes(r).length).toBeLessThanOrEqual(2156);
+    for (const r of file.records) expect(base64ToBytes(r).length).toBeLessThanOrEqual(2227);
     const before = (await a.client.call("LIST", {})).entries;
 
     const b = await device(); // fresh (wiped) device
@@ -513,6 +628,8 @@ describe.skipIf(!backupSupported)("interop: v0.6 encrypted backup against the re
     const after = (await b.client.call("LIST", {})).entries;
     const key = (e: { kind: string; site: string; username: string; title?: string }) => `${e.kind}|${e.site}|${e.username}|${e.title ?? ""}`;
     expect(after.map(key).sort()).toEqual(before.map(key).sort());
+    // v0.12: tasdiq belgisi zaxiradan tiklanadi, boshqa yozuvlar tasdiqli qoladi.
+    expect(after.map((e) => [e.site, e.fillConfirm]).sort()).toEqual([["", undefined], ["example.com", undefined], ["example.org", false]]);
     const web = after.find((e) => e.site === "example.com")!;
     expect(await b.client.call("GET_CREDENTIAL", { id: web.id, origin: "https://accounts.example.com" })).toEqual({ username: "ali", password: "pw-ali" });
     const secret = after.find((e) => e.kind === "secret")!;

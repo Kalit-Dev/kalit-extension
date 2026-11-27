@@ -85,3 +85,13 @@ shunday parollarni (3 soniyada bittadan) olishi mumkin. `purpose` va domen teksh
 qurilmadagi signal faqat sezdiradi, to'xtatmaydi. Pairing'dagi tugma bosqichi begona dasturning o'zini o'zi ulashini
 to'xtatadi (v0.11 [Cheklov](protocol-v0.11.md#cheklov)); qolgan xavf: foydalanuvchi o'zi boshlamagan ulash so'rovini
 ekranni o'qimay tasdiqlashi. Tasdig'i yoqilgan yozuvlar uchun hech narsa o'zgarmaydi.
+
+Extension tomonidagi qolgan xavflar (faqat tasdig'i o'chirilgan yozuvlar):
+
+- Umumiy hosting suffiksidagi yozuv (`github.io`, `vercel.app`) uchun extension `purpose: "fill"` yubormaydi va tasdiqni
+  o'chirtirmaydi; yozuv domeni ostidagi ijarachi hostidagi sahifada (Public Suffix List bo'yicha) ham yubormaydi.
+  Saqlangan domenning istalgan boshqa subdomeni va PSL'da belgilanmagan ijarachi hostlar tugmasiz fill oladi.
+- Inline menyudan tugmasiz fill faqat menyu kamida 500 ms to'liq ko'rinib, siljimagan bo'lsa qabul qilinadi. Saqlangan
+  saytning o'z origin'idagi zararli sahifa bu siljish tekshiruvini aylanib o'tishi mumkin (menyuni o'zi iframe'ga joylab
+  yoki siljishni har kadrdagi tekshiruvdan yashirib).
+- Shuning uchun bank va asosiy pochta kabi muhim hisoblarda tasdiqni yoqiq qoldirish kerak.

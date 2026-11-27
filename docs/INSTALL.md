@@ -29,22 +29,27 @@ Chrome toolbar'idagi jumboq belgisi (Extensions) → Kalit yonidagi **pin** tugm
 
 Qurilma yangi kompyuterni tanimaydi, shuning uchun uni bir marta ulash kerak:
 
-1. Qurilma OLED ekranida 2 xonali kodni ko'rsatadi (masalan `07`). Bu paytda qurilmadagi tugma ishlamaydi.
+1. Qurilma OLED ekranida 2 xonali kodni ko'rsatadi (masalan `07`). Bu bosqichda qurilmadagi tugma ishlamaydi.
 2. "Bu kompyuterni ulang" ekranida 3 ta kod chiqadi: OLED'dagi kod bilan bir xilini tanlang (30 soniya ichida).
    Hech biri mos kelmasa — **"Hech biri mos emas"** ni bosing: ulanish rad etiladi.
-3. To'g'ri kod tanlansa, qurilmada tugma bosish **kerak emas**: extension "Ulanmoqda…" deydi, qurilma ekranida "Ulandi"
-   chiqadi va ulanish tugaydi.
+3. To'g'ri kod tanlansa, extension "Qurilmada tugmani bosing" deydi, qurilma ekranida `YANGI KOMPYUTER` va o'sha kod
+   chiqadi. **10 soniya ichida qurilma tugmasini qisqa bosing**: qurilma "Ulandi" ko'rsatadi va ulanish tugaydi. Uzun
+   bosish rad etadi; vaqt tugasa ham hech narsa saqlanmaydi.
+
+> Firmware **1.3.0** da tugma bosqichi yo'q: to'g'ri kod tanlansa, extension "Ulanmoqda…" deydi va qurilma darhol
+> "Ulandi" ko'rsatadi. Tugma bosqichi uchun firmware'ni 1.4.0 yoki yangisiga yangilang.
 
 **Muhim:** "Kod mos kelmadi" ogohlantirishi chiqsa (noto'g'ri kod yoki "Hech biri mos emas"), ulanish rad etilgan. Kod
-variantlar orasida yo'qligi kimdir ulanishga aralashayotganini (MITM) bildirishi mumkin. Cheklov: qurilma sizning
-tanlovingizni o'zi tekshira olmaydi va to'g'ri tanlovdan keyin tugma so'ramaydi — shuning uchun bunday vositachi yoki
-buzilgan kompyuter qurilmaga jismoniy tegmasdan ham o'zini ulay oladi. Kod atigi 2 xonali (~6.6 bit), ya'ni zaif. Ulangan
-kompyuter ham vault'ni master parolsiz ocha olmaydi, va har bir to'ldirish / saqlash / o'chirish baribir qurilmada tugma
-bilan tasdiqlanadi. "Kod mos kelmadi" chiqqan bo'lsa-yu qurilmada "Ulandi" ko'rinsa — begona kompyuterni
+variantlar orasida yo'qligi kimdir ulanishga aralashayotganini (MITM) bildirishi mumkin. Siz boshlamagan yoki kodi mos
+kelmagan ulash so'rovini tugma bilan **tasdiqlamang**. Cheklov: qurilma sizning tanlovingizni o'zi tekshira olmaydi.
+Firmware 1.4.0+ da bunday vositachi yoki buzilgan kompyuter faqat tugma bosqichigacha yetib boradi; 1.3.0 da esa
+qurilmaga jismoniy tegmasdan ham o'zini ulay oladi. Kod atigi 2 xonali (~6.6 bit), ya'ni zaif. Ulangan kompyuter
+qulflangan vault'ni master parolsiz ocha olmaydi, lekin vault ochiq bo'lsa undan foydalana oladi: to'ldirish, saqlash va
+o'chirish qurilmada tugma bilan tasdiqlanadi, bundan mustasno faqat tasdig'ini o'zingiz o'chirgan yozuvlarning
+autofill'i (9-band). "Kod mos kelmadi" chiqqan bo'lsa-yu qurilmada "Ulandi" ko'rinsa — begona kompyuterni
 Sozlamalar → Hostlar bo'limida bekor qiling.
 
-Bunday tasdiqlash uchun qurilma firmware'i 1.3.0 yoki yangi bo'lishi kerak: eskisida extension firmware'ni yangilashni
-so'raydi.
+Ulash uchun qurilma firmware'i 1.3.0 yoki yangi bo'lishi kerak: eskisida extension firmware'ni yangilashni so'raydi.
 
 Qurilma bir vaqtda 4 tagacha kompyuterni eslab qoladi. Keraksizini Boshqaruv → Sozlamalar → **Hostlar** bo'limidan bekor qiling.
 
@@ -79,13 +84,42 @@ Qurilma bir vaqtda 4 tagacha kompyuterni eslab qoladi. Keraksizini Boshqaruv →
 Qurilmaning o'zida parollar bor, shuning uchun ikkinchi kompyuterga faqat extension kerak:
 
 1. Shu qo'llanmaning 1-2 bandlari bo'yicha extension'ni o'rnating.
-2. Qurilmani shu kompyuterga ulang (3-band) va yangi kompyuterni ulang (4-band, OLED'dagi kodni tanlab).
+2. Qurilmani shu kompyuterga ulang (3-band) va yangi kompyuterni ulang (4-band: OLED'dagi kodni tanlab, tugmani bosib).
 3. Master parol bilan oching. Parollar qurilmadan keladi, kompyuterga nusxa ko'chmaydi.
 
 Ish kompyuterida extension o'rnatish siyosat bilan cheklangan bo'lishi mumkin; bu holda IT bo'limiga murojaat qiling.
+
+## 9. Autofill tasdig'ini o'chirish (ixtiyoriy)
+
+Standart holatda har bir autofill qurilmada tugma bilan tasdiqlanadi. Ko'p ishlatiladigan veb yozuvda buni o'chirish
+mumkin (firmware 1.4.0+):
+
+1. Boshqaruv'da yozuvni qo'shishda yoki tahrirlashda **"Autofill'da qurilmada tasdiq so'ralsin"** belgisini olib tashlang
+   va saqlang.
+2. Qurilmada `TASDIQSIZ QILISH` ekrani sayt va login bilan chiqadi: tekshirib, tugmani qisqa bosing. Mavjud yozuvda
+   boshqa maydonlar ham o'zgargan bo'lsa, ikki marta bosiladi.
+3. Endi bu yozuvni inline menyudan yoki popup'dagi "To'ldirish" bilan tanlasangiz, qurilma ochiq turganda tugmasiz
+   to'ldiriladi. Qurilma har safar buni bildiradi: OLED'da `AVTO TO'LDIRISH`, qisqa chiyillash va LED.
+
+Tugma baribir so'raladi: parolni ko'rsatishda, 2FA kodi, eslatma, saqlash, yangilash va o'chirishda; oldingi tugmasiz
+fill'dan 3 soniya o'tmagan bo'lsa; yozuv domeni ostidagi ijarachi hostidagi sahifada. Sayti umumiy hosting suffiksi
+bo'lgan yozuvda (`github.io`, `vercel.app`, `pages.dev`) tasdiqni o'chirib bo'lmaydi. Menyu kamida 500 ms to'liq ko'rinib,
+siljimagan bo'lsagina bosish qabul qilinadi; "Menyu to'liq ko'rinmayapti" chiqsa, popup'dagi "To'ldirish" ni ishlating.
+
+**Xavf:** ishonchli host kalitini o'g'irlagan yoki ishlab turgan ulanishni egallagan zararli dastur vault ochiq turganda
+bunday parollarni tugmasiz (3 soniyada bittadan) olishi mumkin. Saqlangan domenning istalgan subdomeni va Public Suffix
+List'da belgilanmagan ijarachi hostlar ham tugmasiz fill oladi. Saqlangan saytning o'z origin'idagi zararli sahifa menyu
+siljishi tekshiruvini aylanib o'tishi mumkin (menyuni o'zi iframe'ga joylab yoki siljishni tekshiruvdan yashirib).
+**Bank va asosiy pochta kabi muhim hisoblarda tasdiqni yoqiq qoldiring.**
+
+Firmware'ni 1.4.0 dan pastga qaytarishdan oldin barcha yozuvlarda tasdiqni qayta yoqing: eski firmware belgili yozuvni
+o'qiy olmaydi.
 
 ## Muammolar
 
 - **Qurilma ko'rinmayapti:** boshqa kabel yoki USB port sinab ko'ring; serial monitor yopilganini tekshiring.
 - **Ulanish uzilgan:** `chrome://extensions` → Kalit → Inspect views → `offscreen.html` → Console.
+- **2FA kodi noto'g'ri:** firmware 1.4.0 dan oldin qo'lda (yozuv qo'shish yoki tahrirlashda) saqlangan 2FA kaliti
+  buzilgan bo'lishi mumkin. Bunday yozuvlarning kodlarini tekshiring; noto'g'ri bo'lsa, avval firmware'ni yangilang,
+  so'ng kalitni qayta kiriting. Yangilanishning o'zi saqlangan yozuvni tuzatmaydi.
 - **Yangilash:** yangi zip'ni shu papkaga chiqarib (eskisini almashtirib), `chrome://extensions`da Kalit'dagi yangilash (⟳) tugmasini bosing.
