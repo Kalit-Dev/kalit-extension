@@ -1468,6 +1468,14 @@ describe("protocol v0.12 fill confirmation (mock)", () => {
     expect((await list(client))[0]).not.toHaveProperty("fillConfirm");
   });
 
+  it("an UPDATE without any recognised field -> INVALID_STATE without a confirmation", async () => {
+    const { client, transport } = await ready();
+    const { entry } = await client.call("ADD_ENTRY", web);
+    const seen = confirms(client);
+    expect(await raw(transport, "UPDATE_ENTRY", { id: entry.id, now: 1 })).toBe("INVALID_STATE");
+    expect(seen).toEqual([]);
+  });
+
   it("secret entries refuse fillConfirm:false", async () => {
     const { client, transport } = await ready();
     const secret = { kind: "secret", title: "Wi-Fi", password: "pw" };
@@ -1535,10 +1543,12 @@ describe("protocol v0.12 fill confirmation (mock)", () => {
       expect(mock.autofills).toEqual([]);
     });
 
-    it("an UPDATE with only fillConfirm -> INTERNAL", async () => {
+    it("an UPDATE with only fillConfirm -> INVALID_STATE without a confirmation", async () => {
       const { client } = await old();
       const { entry } = await client.call("ADD_ENTRY", web);
-      expect(await code(client.call("UPDATE_ENTRY", { id: entry.id, fillConfirm: false }))).toBe("INTERNAL");
+      const seen = confirms(client);
+      expect(await code(client.call("UPDATE_ENTRY", { id: entry.id, fillConfirm: false }))).toBe("INVALID_STATE");
+      expect(seen).toEqual([]);
     });
 
     it("cannot restore a record carrying the flag", async () => {

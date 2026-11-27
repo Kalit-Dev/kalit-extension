@@ -481,7 +481,7 @@ export class MockTransport implements RawTransport {
         if (!item) throw new Fault("NOT_FOUND");
         const fillConfirm = this.fillConfirmParam(p);
         const edits = [p.title, p.username, p.password, p.note, p.totp].some((v) => v !== undefined);
-        if (!edits && fillConfirm === undefined) throw new Fault("INTERNAL");
+        if (!edits && fillConfirm === undefined) throw new Fault("INVALID_STATE");
         if (fillConfirm === false && item.meta.kind === "secret") throw new Fault("INVALID_STATE");
         const turnsOff = fillConfirm === false && item.meta.fillConfirm !== false;
         // O'chirish yolg'iz keladi: nom/login almashtirib, tasdiq ekranida boshqa yozuvdek ko'rsatib bo'lmasin.
