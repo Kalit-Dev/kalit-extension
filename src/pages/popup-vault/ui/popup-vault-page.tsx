@@ -30,7 +30,7 @@ export function PopupVaultPage() {
     if (!tab?.origin) return;
     try {
       const cred = await getCredential(entry.id, tab.origin, fillPurpose(entry.site, tab.origin));
-      await applyToTab(tab.id, cred.username, cred.password);
+      await applyToTab(tab.id, tab.origin, cred.username, cred.password);
       toast.success("To'ldirildi");
     } catch (e) {
       toast.error(describeError(e));

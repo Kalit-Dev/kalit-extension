@@ -6,7 +6,7 @@ import { CONFIRM_TIMEOUT_MS } from "@/shared/api/device/protocol";
 import { describeError } from "@/shared/lib/errors";
 import type { HubResult, MatchesResponse, MatchItem } from "@/shared/api/messages";
 import { closeOverlay, hub } from "@/shared/api/overlay-bridge";
-import { createClickGuard, gatePick, watchClickGuard } from "../model/click-guard";
+import { createClickGuard, gatePick, pickRequest, watchClickGuard } from "../model/click-guard";
 import { SILENT_WAIT_DELAY_MS, withDelayedWait } from "../model/delayed-wait";
 
 const BLOCKED_MESSAGE = "Menyu to'liq ko'rinmayapti. Kalit panelidagi \"To'ldirish\" tugmasini bosing.";
@@ -52,7 +52,8 @@ export function InlineMenu({ otp = false }: { otp?: boolean }) {
     const silent = !otp && entry.fillConfirm === false;
     if (!silent) showWait();
     try {
-      const request = hub<HubResult>({ type: otp ? "kalit:totp" : "kalit:fill", id: entry.id });
+      // Hub tugmasiz fill'ni faqat `guarded` so'rovda beradi. U baribir tugma so'rasa, kutish ekrani kechikib chiqadi.
+      const request = hub<HubResult>(pickRequest(entry, otp));
       await (silent ? withDelayedWait(request, showWait, SILENT_WAIT_DELAY_MS) : request);
       closeOverlay();
     } catch (e) {

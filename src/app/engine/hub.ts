@@ -47,17 +47,18 @@ function takePending(tabId: number, site: string | null): PendingSave | null {
   return p;
 }
 
-export async function applyToTab(tabId: number, username: string, password: string) {
+/** `origin` — ma'lumot olingan origin: tab'da endi boshqa hujjat bo'lsa to'ldirilmaydi va "NO_PAGE" bo'ladi. */
+export async function applyToTab(tabId: number, origin: string, username: string, password: string) {
   // Offscreen hujjatda chrome.tabs yo'q — background orqali.
-  const req: BackgroundRequest = { type: "bg:apply", tabId, username, password };
+  const req: BackgroundRequest = { type: "bg:apply", tabId, origin, username, password };
   const res = (await chrome.runtime.sendMessage(req).catch(() => undefined)) as { ok?: boolean } | undefined;
-  if (!res?.ok) throw "NO_PAGE";
+  if (res?.ok !== true) throw "NO_PAGE";
 }
 
-export async function applyTotpToTab(tabId: number, code: string) {
-  const req: BackgroundRequest = { type: "bg:apply-totp", tabId, code };
+export async function applyTotpToTab(tabId: number, origin: string, code: string) {
+  const req: BackgroundRequest = { type: "bg:apply-totp", tabId, origin, code };
   const res = (await chrome.runtime.sendMessage(req).catch(() => undefined)) as { ok?: boolean } | undefined;
-  if (!res?.ok) throw "NO_PAGE";
+  if (res?.ok !== true) throw "NO_PAGE";
 }
 
 async function handle(
@@ -91,9 +92,12 @@ async function handle(
 
     case "kalit:fill": {
       if (!fromOverlay || !origin) return { ok: false, error: "INTERNAL" } satisfies HubResult;
+      // Tugmasiz fill faqat overlay click guard'dan o'tgan tanlovda (`guarded`) va yozuv sayti ruxsat bersa.
+      // Aks holda oddiy tugmali fill: menyu kutish ekranini kechiktirib bo'lsa ham ko'rsatadi.
       const entry = device.entries.find((e) => e.id === msg.id);
-      const cred = await device.getCredential(msg.id, origin, entry && fillPurpose(entry.site, origin));
-      await applyToTab(tab.id, cred.username, cred.password);
+      const purpose = msg.guarded === true && entry ? fillPurpose(entry.site, origin) : undefined;
+      const cred = await device.getCredential(msg.id, origin, purpose);
+      await applyToTab(tab.id, origin, cred.username, cred.password);
       if (site) filled.set(tab.id, { site, username: cred.username, hash: passwordHash(cred.password), at: Date.now() });
       return { ok: true } satisfies HubResult;
     }
@@ -101,7 +105,7 @@ async function handle(
     case "kalit:totp": {
       if (!fromOverlay || !origin) return { ok: false, error: "INTERNAL" } satisfies HubResult;
       const { code } = await device.getTotp(msg.id, origin);
-      await applyTotpToTab(tab.id, code);
+      await applyTotpToTab(tab.id, origin, code);
       return { ok: true } satisfies HubResult;
     }
 

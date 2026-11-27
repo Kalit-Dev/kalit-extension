@@ -13,7 +13,7 @@ import {
   type BackupFile,
   type BackupProgress,
 } from "@/shared/api/device/backup";
-import { siteOf } from "@/shared/lib/domain";
+import { fillPurpose, siteOf } from "@/shared/lib/domain";
 import { makePairChoices } from "@/shared/lib/pair-choices";
 
 import { kvSet } from "@/shared/lib/kv";
@@ -313,7 +313,10 @@ export const useDevice = create<DeviceStore>()((set, get) => {
 
     getCredential(id, origin, purpose) {
       // chrome.runtime JSON orqali `undefined` argument `null` bo'lib keladi: faqat aniq "fill" yuboriladi.
-      return client().call("GET_CREDENTIAL", { id, origin, ...(purpose === "fill" ? { purpose } : {}) });
+      // Store o'zi ham tekshiradi: id bo'yicha topilgan yozuv sayti shu origin'da tugmasiz fill'ga ruxsat berishi kerak.
+      const entry = get().entries.find((e) => e.id === id);
+      const fill = purpose === "fill" && entry !== undefined && fillPurpose(entry.site, origin) === "fill";
+      return client().call("GET_CREDENTIAL", { id, origin, ...(fill ? { purpose: "fill" as const } : {}) });
     },
 
     revealSecret(id) {

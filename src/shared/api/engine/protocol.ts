@@ -91,8 +91,9 @@ export const isEngineRequest = (m: unknown): m is EngineRequest =>
 /** extension sahifasi -> background */
 export type BackgroundRequest =
   | { type: "bg:ensure-engine" }
-  | { type: "bg:apply"; tabId: number; username: string; password: string }
-  | { type: "bg:apply-totp"; tabId: number; code: string };
+  /** `origin` — ma'lumot olingan origin: content script boshqa origin'dagi hujjatga to'ldirmaydi. */
+  | { type: "bg:apply"; tabId: number; origin: string; username: string; password: string }
+  | { type: "bg:apply-totp"; tabId: number; origin: string; code: string };
 
 /** background -> engine */
 export interface TabRemovedEvent {

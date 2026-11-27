@@ -324,6 +324,33 @@ describe("device store: v0.12 button-free fill", () => {
     device.press("short");
     expect(await p).toEqual({ username: "ali", password: "pw" });
   });
+
+  // Store o'zi ham tekshiradi: "fill" faqat id bo'yicha topilgan va sayt/origin ruxsat bergan yozuvda yuboriladi.
+  it('does not forward "fill" for an id that is not a known entry', async () => {
+    await unconfirmedEntry();
+    const sent = vi.spyOn(useDevice.getState().client!, "call");
+    await code(useDevice.getState().getCredential("ffffffffffffffff", ORIGIN, "fill"));
+    expect(sent.mock.calls[0]).toStrictEqual(["GET_CREDENTIAL", { id: "ffffffffffffffff", origin: ORIGIN }]);
+  });
+
+  it('does not forward "fill" when the origin is a tenant host the entry site does not allow', async () => {
+    const { device } = await unconfirmedEntry();
+    autoPress(device);
+    const { id } = await useDevice.getState().addEntry({
+      origin: "https://signin.amazonaws.com",
+      username: "bob",
+      password: "pw2",
+      fillConfirm: false,
+    });
+    unsubs.splice(0).forEach((u) => u());
+    const tenant = "https://bucket.s3.amazonaws.com";
+    const sent = vi.spyOn(useDevice.getState().client!, "call");
+    const p = useDevice.getState().getCredential(id, tenant, "fill");
+    await vi.waitFor(() => expect(useDevice.getState().pending).toMatchObject({ action: "fill", username: "bob" }));
+    expect(sent.mock.calls[0]).toStrictEqual(["GET_CREDENTIAL", { id, origin: tenant }]);
+    device.press("short");
+    expect(await p).toEqual({ username: "bob", password: "pw2" });
+  });
 });
 
 describe("device store: v0.11 pairing code choice", () => {

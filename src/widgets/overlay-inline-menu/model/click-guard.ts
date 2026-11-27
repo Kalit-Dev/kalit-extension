@@ -1,4 +1,4 @@
-import type { ContentMessage, MatchItem } from "@/shared/api/messages";
+import type { ContentMessage, HubRequest, MatchItem } from "@/shared/api/messages";
 
 /**
  * Menyu shuncha vaqt uzluksiz ko'rinib, siljishi haqida xabar kelmagan bo'lsagina bosish qabul qilinadi.
@@ -10,12 +10,15 @@ export type Verdict = "ok" | "wait" | "blocked";
 
 /**
  * Clickjacking himoyasi: tugmasiz fill'da menyudagi bosish — foydalanuvchining yagona roziligi.
- * Boshlang'ich holat — bloklangan.
+ * Birinchi ko'rinish hisobotigacha bosish e'tiborsiz qoldiriladi ("wait"); ko'rinmaydi degan hisobotdan keyin —
+ * bloklangan. Ishonchsiz (sintetik) bosish doim bloklangan.
  */
 export function createClickGuard() {
+  let reported = false; // ko'rinish haqida kamida bitta hisobot kelganmi
   let since: number | null = null; // uzluksiz ko'rinish boshlangan payt
   return {
     setVisible(visible: boolean, now: number) {
+      reported = true;
       if (!visible) since = null;
       else since ??= now;
     },
@@ -23,7 +26,8 @@ export function createClickGuard() {
       if (since !== null) since = now;
     },
     verdict(now: number, trusted: boolean): Verdict {
-      if (!trusted || since === null) return "blocked";
+      if (!trusted) return "blocked";
+      if (since === null) return reported ? "blocked" : "wait";
       return now - since >= ARM_MS ? "ok" : "wait";
     },
   };
@@ -43,13 +47,26 @@ export function gatePick(
 }
 
 /**
+ * `gatePick` "ok" deganidan keyin yuboriladigan hub so'rovi. `guarded: true` faqat tugmasiz fill tanlovida — ya'ni
+ * guard tekshiruvidan o'tgan bosishda; hub tugmasiz fill'ni faqat shunda so'raydi.
+ */
+export function pickRequest(entry: MatchItem, otp: boolean): HubRequest {
+  if (otp) return { type: "kalit:totp", id: entry.id };
+  return entry.fillConfirm === false ? { type: "kalit:fill", id: entry.id, guarded: true } : { type: "kalit:fill", id: entry.id };
+}
+
+/**
  * Iframe ichida: `element` ko'rinishini va ota oynadan "moved" xabarini guard'ga ulaydi.
  * `element` va uning ota elementlarida transform/opacity/filter/animatsiya bo'lmasin — aks holda
  * Chrome uni doim ko'rinmayapti deb hisoblaydi.
- * `isVisible` qo'llanmasa guard bloklangan qoladi. Ota oyna xabari faqat bloklaydi.
+ * IntersectionObserver yoki `isVisible` qo'llanmasa guard "ko'rinmaydi" deb xabar oladi va bloklangan qoladi.
+ * Ota oyna xabari faqat bloklaydi.
  */
 export function watchClickGuard(guard: ClickGuard, element: Element, win: Window): () => void {
-  if (typeof IntersectionObserver === "undefined") return () => {};
+  if (typeof IntersectionObserver === "undefined") {
+    guard.setVisible(false, performance.now());
+    return () => {};
+  }
 
   // `trackVisibility`, `delay`, `isVisible` — IntersectionObserver v2, TypeScript DOM tiplarida yo'q.
   const options = { threshold: [1], trackVisibility: true, delay: 100 };

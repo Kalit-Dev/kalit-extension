@@ -1,5 +1,5 @@
 import { KV_KEYS, type KvRequest } from "@/shared/lib/kv";
-import type { ApplyMessage, ApplyTotpMessage } from "@/shared/api/messages";
+import type { ApplyMessage, ApplyResult, ApplyTotpMessage } from "@/shared/api/messages";
 import type { BackgroundRequest, EngineRequest, TabRemovedEvent } from "@/shared/api/engine/protocol";
 
 // Background service worker: engine (offscreen hujjat) ni tirik tutadi
@@ -33,6 +33,14 @@ const fromOffscreen = (sender: chrome.runtime.MessageSender) =>
   sender.id === chrome.runtime.id && sender.url?.startsWith(OFFSCREEN_URL) === true;
 const fromExtensionPage = (sender: chrome.runtime.MessageSender) => sender.id === chrome.runtime.id && !sender.tab;
 
+/** Faqat content script aniq `{ ok: true }` desa muvaffaqiyat: boshqa origin'dagi hujjat yoki javobsizlik — xato. */
+function applyToFrame(tabId: number, msg: ApplyMessage | ApplyTotpMessage, sendResponse: (r: ApplyResult) => void) {
+  chrome.tabs.sendMessage(tabId, msg, { frameId: 0 }).then(
+    (res: Partial<ApplyResult> | undefined) => sendResponse({ ok: res?.ok === true }),
+    () => sendResponse({ ok: false }),
+  );
+}
+
 chrome.runtime.onMessage.addListener((raw: BackgroundRequest | KvRequest, sender, sendResponse) => {
   switch (raw?.type) {
     case "bg:ensure-engine": {
@@ -51,20 +59,14 @@ chrome.runtime.onMessage.addListener((raw: BackgroundRequest | KvRequest, sender
     }
     case "bg:apply": {
       if (!fromOffscreen(sender)) return;
-      const msg: ApplyMessage = { type: "kalit:apply", username: raw.username, password: raw.password };
-      chrome.tabs.sendMessage(raw.tabId, msg, { frameId: 0 }).then(
-        () => sendResponse({ ok: true }),
-        () => sendResponse({ ok: false }),
-      );
+      const msg: ApplyMessage = { type: "kalit:apply", origin: raw.origin, username: raw.username, password: raw.password };
+      applyToFrame(raw.tabId, msg, sendResponse);
       return true;
     }
     case "bg:apply-totp": {
       if (!fromOffscreen(sender)) return;
-      const msg: ApplyTotpMessage = { type: "kalit:apply-totp", code: raw.code };
-      chrome.tabs.sendMessage(raw.tabId, msg, { frameId: 0 }).then(
-        () => sendResponse({ ok: true }),
-        () => sendResponse({ ok: false }),
-      );
+      const msg: ApplyTotpMessage = { type: "kalit:apply-totp", origin: raw.origin, code: raw.code };
+      applyToFrame(raw.tabId, msg, sendResponse);
       return true;
     }
   }

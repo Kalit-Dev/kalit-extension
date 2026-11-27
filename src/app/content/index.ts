@@ -1,11 +1,5 @@
-import type {
-  ApplyMessage,
-  ApplyTotpMessage,
-  HubRequest,
-  MatchesResponse,
-  OverlayMessage,
-  PendingSaveResponse,
-} from "@/shared/api/messages";
+import type { ApplyResult, HubRequest, MatchesResponse, OverlayMessage, PendingSaveResponse } from "@/shared/api/messages";
+import { handleApply } from "./apply";
 import { fillOtp, findLoginFields, findOtpFields, isLoginField, isOtpField, setValue } from "./forms";
 import { Overlay } from "./overlay";
 
@@ -86,23 +80,25 @@ window.addEventListener("message", (e: MessageEvent<OverlayMessage>) => {
 });
 
 // ── Popup → content: to'ldirish ──────────────────────────────────────────
-chrome.runtime.onMessage.addListener((raw: unknown, sender) => {
+// Ma'lumot bosish paytidagi origin uchun olingan: shu orada boshqa hujjat yuklangan bo'lsa to'ldirilmaydi.
+chrome.runtime.onMessage.addListener((raw: unknown, sender, sendResponse) => {
   if (sender.id !== chrome.runtime.id) return;
-  const totp = raw as ApplyTotpMessage;
-  if (totp?.type === "kalit:apply-totp" && /^\d{6}$/.test(totp.code)) {
-    suppressMenuUntil = Date.now() + 1000;
-    fillOtp(findOtpFields(lastField), totp.code);
-    overlay.hide();
-    return;
-  }
-  const msg = raw as ApplyMessage;
-  if (msg?.type !== "kalit:apply") return;
-
-  suppressMenuUntil = Date.now() + 1000;
-  const { username, password } = findLoginFields(lastField?.form ?? document);
-  if (username && msg.username) setValue(username, msg.username);
-  if (password) setValue(password, msg.password);
-  overlay.hide();
+  const ok = handleApply(raw, location.origin, {
+    otp(code) {
+      suppressMenuUntil = Date.now() + 1000;
+      fillOtp(findOtpFields(lastField), code);
+      overlay.hide();
+    },
+    credential(login, pw) {
+      suppressMenuUntil = Date.now() + 1000;
+      const { username, password } = findLoginFields(lastField?.form ?? document);
+      if (username && login) setValue(username, login);
+      if (password) setValue(password, pw);
+      overlay.hide();
+    },
+  });
+  if (ok === null) return;
+  sendResponse({ ok } satisfies ApplyResult);
 });
 
 // ── Saqlash: submit'ni ushlash ────────────────────────────────────────────────

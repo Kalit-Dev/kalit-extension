@@ -7,7 +7,11 @@ import { z } from "zod";
 export const HubRequest = z.discriminatedUnion("type", [
   /** `passwordOnly`: sahifada parol bor, login maydoni yo'q (ko'p bosqichli login 2-qadami). */
   z.object({ type: z.literal("kalit:matches"), passwordOnly: z.boolean().optional() }),
-  z.object({ type: z.literal("kalit:fill"), id: z.string().min(1).max(64) }),
+  /**
+   * `guarded`: overlay tugmasiz fill tanlovini click guard "ok" deganidan keyingina yuboradi. Hub faqat shunda
+   * (va yozuv sayti/origin ruxsat bersa) `purpose: "fill"` so'raydi; aks holda oddiy tugmali fill.
+   */
+  z.object({ type: z.literal("kalit:fill"), id: z.string().min(1).max(64), guarded: z.literal(true).optional() }),
   /** v0.9: 2FA kodini qurilmadan olib, sahifadagi OTP maydoniga to'ldirish (kod overlay'ga qaytmaydi). */
   z.object({ type: z.literal("kalit:totp"), id: z.string().min(1).max(64) }),
   z.object({
@@ -52,17 +56,27 @@ export interface PendingSaveResponse {
 
 export type HubResult = { ok: true } | { ok: false; error: string };
 
-/** Popup → content script: formani to'ldirish. */
+/**
+ * Popup → content script: formani to'ldirish. `origin` — ma'lumot qaysi origin uchun olingan bo'lsa o'sha; sahifa
+ * boshqa origin'ga o'tgan bo'lsa content script to'ldirmaydi va `{ ok: false }` qaytaradi.
+ */
 export interface ApplyMessage {
   type: "kalit:apply";
+  origin: string;
   username: string;
   password: string;
 }
 
-/** Popup/hub → content script: 2FA kodini OTP maydon(lar)iga to'ldirish. */
+/** Popup/hub → content script: 2FA kodini OTP maydon(lar)iga to'ldirish. `origin` — `ApplyMessage` dagidek. */
 export interface ApplyTotpMessage {
   type: "kalit:apply-totp";
+  origin: string;
   code: string;
+}
+
+/** Content script javobi (`kalit:apply`, `kalit:apply-totp`). */
+export interface ApplyResult {
+  ok: boolean;
 }
 
 /** Overlay iframe → content script (window.postMessage). */

@@ -1,15 +1,25 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MatchItem } from "@/shared/api/messages";
-import { ARM_MS, createClickGuard, gatePick, watchClickGuard } from "./click-guard";
+import { ARM_MS, createClickGuard, gatePick, pickRequest, watchClickGuard } from "./click-guard";
 
 describe("createClickGuard", () => {
   it("arms after 500 ms", () => {
     expect(ARM_MS).toBe(500);
   });
 
-  it("blocks until the menu has been reported visible", () => {
+  it("asks to wait (ignores the click) before the first visibility report", () => {
     const guard = createClickGuard();
+    expect(guard.verdict(10_000, true)).toBe("wait");
+  });
+
+  it("blocks once the menu has been reported invisible", () => {
+    const guard = createClickGuard();
+    guard.setVisible(false, 0);
     expect(guard.verdict(10_000, true)).toBe("blocked");
+  });
+
+  it("blocks an untrusted click before the first report", () => {
+    expect(createClickGuard().verdict(10_000, false)).toBe("blocked");
   });
 
   it("asks to wait for 500 ms of visibility, then accepts", () => {
@@ -36,6 +46,9 @@ describe("createClickGuard", () => {
   it("does not become visible by moving", () => {
     const guard = createClickGuard();
     guard.moved(0);
+    expect(guard.verdict(10_000, true)).toBe("wait");
+    guard.setVisible(false, 0);
+    guard.moved(1);
     expect(guard.verdict(10_000, true)).toBe("blocked");
   });
 
@@ -67,7 +80,10 @@ describe("gatePick", () => {
   };
 
   it("applies the guard to a button-free fill", () => {
-    expect(gatePick(createClickGuard(), silent, false, 1000, true)).toBe("blocked");
+    expect(gatePick(createClickGuard(), silent, false, 1000, true)).toBe("wait");
+    const hidden = createClickGuard();
+    hidden.setVisible(false, 0);
+    expect(gatePick(hidden, silent, false, 1000, true)).toBe("blocked");
     expect(gatePick(armed(), silent, false, 499, true)).toBe("wait");
     expect(gatePick(armed(), silent, false, 500, true)).toBe("ok");
     expect(gatePick(armed(), silent, false, 500, false)).toBe("blocked");
@@ -79,6 +95,24 @@ describe("gatePick", () => {
 
   it("leaves a 2FA code pick unchanged even for a button-free entry", () => {
     expect(gatePick(createClickGuard(), silent, true, 0, false)).toBe("ok");
+  });
+});
+
+describe("pickRequest", () => {
+  const silent: MatchItem = { id: "1", username: "a", fillConfirm: false };
+  const confirmed: MatchItem = { id: "2", username: "b" };
+
+  it("claims a guarded pick only for a button-free fill (sent after an ok verdict)", () => {
+    expect(pickRequest(silent, false)).toStrictEqual({ type: "kalit:fill", id: "1", guarded: true });
+  });
+
+  it("sends an ordinary fill for an entry that needs the button", () => {
+    expect(pickRequest(confirmed, false)).toStrictEqual({ type: "kalit:fill", id: "2" });
+  });
+
+  it("sends a 2FA code request without the claim", () => {
+    expect(pickRequest(silent, true)).toStrictEqual({ type: "kalit:totp", id: "1" });
+    expect(pickRequest(confirmed, true)).toStrictEqual({ type: "kalit:totp", id: "2" });
   });
 });
 
@@ -167,6 +201,7 @@ describe("watchClickGuard", () => {
     send(moved);
     expect(guard.verdict(10_000, true)).toBe("blocked");
     expect(stop).not.toThrow();
+    expect(guard.verdict(10_000, true)).toBe("blocked");
   });
 
   it("restarts the count on a moved message from the parent window", () => {
@@ -199,6 +234,19 @@ describe("watchClickGuard", () => {
     watchClickGuard(guard, element, win);
     send(moved);
     send({ source: "kalit-content", type: "visible" });
+    expect(guard.verdict(10_000, true)).not.toBe("ok");
+  });
+
+  it("waits (does not block) before the first report", () => {
+    const guard = createClickGuard();
+    watchClickGuard(guard, element, fakeWindow().win);
+    expect(guard.verdict(10_000, true)).toBe("wait");
+  });
+
+  it("blocks when the first report lacks isVisible support", () => {
+    const guard = createClickGuard();
+    watchClickGuard(guard, element, fakeWindow().win);
+    report({ intersectionRatio: 1 });
     expect(guard.verdict(10_000, true)).toBe("blocked");
   });
 
