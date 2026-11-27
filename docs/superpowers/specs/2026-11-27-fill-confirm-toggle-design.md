@@ -137,10 +137,12 @@ kechiktirmasin (chiyillash uzunligidan oshmasin). Boshqa buyruqning tasdiq ekran
 - Clickjacking himoyasi (mening qarorim): tugma endi ikkinchi to'siq emas, shuning uchun tugmasiz yozuvni inline
   menudan to'ldirish faqat haqiqiy (`isTrusted`) bosishda va menyu sahifa tomonidan yashirilmagan/yopilmagan holda
   (`IntersectionObserver` `trackVisibility`) bajariladi. Tekshirib bo'lmasa to'ldirilmaydi va foydalanuvchiga popup
-  "To'ldirish" taklif qilinadi. Menyu kamida 500 ms uzluksiz ko'rinib, joyidan siljimagan bo'lsagina bosish qabul
-  qilinadi (sahifa menyuni kursor ostiga olib kelib qolmasin). Qolgan xavf: sahifa `overlay.html`ni o'zi
+  "To'ldirish" taklif qilinadi. Menyu kamida 500 ms uzluksiz ko'rinib, siljishi aniqlanmagan bo'lsagina bosish qabul
+  qilinadi (maqsad: sahifa menyuni kursor ostiga olib kelib qolmasin). Qolgan xavf: sahifa `overlay.html`ni o'zi
   iframe'ga joylasa, siljish haqida xabar kelmaydi, shuning uchun menyuning yashirilgani yoki yopilgani aniqlanadi,
-  joyidan siljitilgani esa aniqlanmaydi.
+  joyidan siljitilgani esa aniqlanmaydi. Oddiy holatda ham sahifa siljishni har kadrdagi tekshiruvdan yashira oladi
+  (tekshiruvdan oldin menyuni joyiga qaytarib, keyin yana siljitadi), shuning uchun "siljimagan" qoidasi faqat buni
+  maxsus aylanib o'tmaydigan sahifalarni to'xtatadi; muhim hisoblarda tasdiqni yoqiq qoldirish kerak.
 - Umumiy hosting (mening qarorim): yozuv sayti o'zi umumiy suffiks bo'lsa (`github.io`, `vercel.app`, `pages.dev`;
   `tldts` `allowPrivateDomains`), checkbox o'chiq va extension `purpose: "fill"` yubormaydi. Sahifa hostining private
   suffikslarni hisobga olgan domeni yozuv saytiga teng bo'lmasa ham (`bucket.s3.amazonaws.com` sahifasida

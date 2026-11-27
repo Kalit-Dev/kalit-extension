@@ -1,6 +1,9 @@
 import type { ContentMessage, MatchItem } from "@/shared/api/messages";
 
-/** Menyu shuncha vaqt uzluksiz ko'rinib, siljimagan bo'lsagina bosish qabul qilinadi. */
+/**
+ * Menyu shuncha vaqt uzluksiz ko'rinib, siljishi haqida xabar kelmagan bo'lsagina bosish qabul qilinadi.
+ * Siljishni aniqlash to'liq emas (spec'dagi qolgan xavf).
+ */
 export const ARM_MS = 500;
 
 export type Verdict = "ok" | "wait" | "blocked";

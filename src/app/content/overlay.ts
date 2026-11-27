@@ -74,8 +74,9 @@ export class Overlay {
   }
 
   /**
-   * Menyu ko'rinib turganda har kadrda joyi tekshiriladi; siljisa iframe xabar oladi va bosishni vaqtincha
-   * qabul qilmaydi. Frame ham o'lchanadi: sahifa host uslubini almashtirsa (`display: contents`), host o'lchami
+   * Menyu ko'rinib turganda har kadrda joyi tekshiriladi; siljish sezilsa iframe xabar oladi va bosishni vaqtincha
+   * qabul qilmaydi. Bu ishonchli aniqlash emas: sahifa kodi tekshiruvdan oldin menyuni joyiga qaytarib, keyin yana
+   * siljita oladi. Frame ham o'lchanadi: sahifa host uslubini almashtirsa (`display: contents`), host o'lchami
    * o'zgarmay qoladi.
    */
   private watchMovement(host: HTMLElement, frame: HTMLIFrameElement) {
