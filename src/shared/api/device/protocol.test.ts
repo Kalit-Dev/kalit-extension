@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Commands, ConfirmInfo, EntryMeta, FILL_CONFIRM_MIN_FIRMWARE,PAIR_CODE_RE, PAIR_VERIFY_TIMEOUT_MS, supportsFillConfirm, supportsPairVerify } from "./protocol";
+import { Commands, ConfirmInfo, EntryMeta, FILL_CONFIRM_MIN_FIRMWARE, PAIR_CODE_RE, PAIR_VERIFY_TIMEOUT_MS, supportsFillConfirm, supportsPairVerify } from "./protocol";
 
 describe("v0.12 firmware gate", () => {
   it("starts at 1.4.0", () => {
@@ -59,7 +59,7 @@ describe("v0.11 pairing verify schema", () => {
     expect(p.safeParse({ match: false }).success).toBe(true);
     expect(p.safeParse({}).success).toBe(false);
     expect(p.safeParse({ match: "x" }).success).toBe(false);
-    // tugma bosqichi yo'q: PAIR_VERIFY javobi darhol keladi (oddiy so'rov taymeri)
+    // PAIR_VERIFY'ning o'z javobi darhol keladi (oddiy so'rov taymeri); v0.12 tugma bosqichi shu javobdan keyin boshlanadi
     expect(Commands.PAIR_VERIFY.confirm).toBe(false);
   });
 

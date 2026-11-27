@@ -1519,13 +1519,34 @@ describe("protocol v0.12 fill confirmation (mock)", () => {
     // Bunday yozuvni protokol orqali yaratib bo'lmaydi: test mock xotirasini buzadi.
     const vault = (src.mock as unknown as { vault: Map<string, { meta: { fillConfirm?: false } }> }).vault;
     for (const item of vault.values()) item.meta.fillConfirm = false;
+    await src.client.call("ADD_ENTRY", web); // buzilmagan ikkinchi yozuv
     const b = await backup(src.client);
+    expect(b.count).toBe(2);
     const dst = await ready();
     await restoreBegin(dst.client, b);
-    expect(await code(dst.client.call("RESTORE_ENTRY", { index: 0, blob: b.blobs[0]! }))).toBe("INVALID_STATE");
-    expect(await code(dst.client.call("RESTORE_ENTRY", { index: 0, blob: b.blobs[0]! }))).toBe("INVALID_STATE"); // indeks sarflanmagan
+    const results = [];
+    for (let i = 0; i < b.count; i++) results.push(await code(dst.client.call("RESTORE_ENTRY", { index: i, blob: b.blobs[i]! })));
+    expect([...results].sort()).toEqual(["INVALID_STATE", null]);
+    // Rad etilgan indeks sarflanmagan: aks holda ikkala indeks ko'rilgan bo'lib, qurilma sessiyani o'zi yopardi.
     expect(await code(restoreBegin(dst.client, b))).toBe("INVALID_STATE"); // sessiya ochiq
-    expect(await list(dst.client)).toEqual([]);
+    expect((await list(dst.client)).map((e) => e.kind)).toEqual(["web"]);
+  });
+
+  it("restoring a flagged record over an existing duplicate keeps confirmation on", async () => {
+    const src = await ready();
+    await addOff(src.client);
+    const b = await backup(src.client);
+    const dst = await ready();
+    await dst.client.call("ADD_ENTRY", web); // shu sayt+login, tasdiq yoqiq
+    await restoreBegin(dst.client, b);
+    expect(await dst.client.call("RESTORE_ENTRY", { index: 0, blob: b.blobs[0]! })).toEqual({ result: "duplicate" });
+    const entries = await list(dst.client);
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).not.toHaveProperty("fillConfirm");
+    const seen = confirms(dst.client);
+    await fill(dst.client, entries[0]!.id);
+    expect(seen.map((s) => s.action)).toEqual(["fill"]);
+    expect(dst.mock.autofills).toEqual([]);
   });
 
   describe("on firmware 1.3.0", () => {
