@@ -1,3 +1,5 @@
+import type { ContentMessage } from "@/shared/api/messages";
+
 export type OverlayView = "menu" | "save" | "otp";
 
 const HOST_STYLE = "all: initial !important; position: fixed !important; z-index: 2147483647 !important;";
@@ -14,6 +16,7 @@ export class Overlay {
   private anchor: HTMLElement | null = null;
   private view: OverlayView | null = null;
   private raf = 0;
+  private watchRaf = 0;
 
   constructor() {
     const reposition = () => {
@@ -56,6 +59,7 @@ export class Overlay {
     this.anchor = anchor;
     this.view = view;
     this.place();
+    if (this.host) this.watchMovement(host, frame); // place() yashirgan bo'lishi mumkin
   }
 
   setHeight(height: number) {
@@ -63,9 +67,35 @@ export class Overlay {
   }
 
   hide() {
+    cancelAnimationFrame(this.watchRaf);
     this.host?.remove();
     this.host = this.frame = this.anchor = null;
     this.view = null;
+  }
+
+  /**
+   * Menyu ko'rinib turganda har kadrda joyi tekshiriladi; siljisa iframe xabar oladi va bosishni vaqtincha
+   * qabul qilmaydi. Frame ham o'lchanadi: sahifa host uslubini almashtirsa (`display: contents`), host o'lchami
+   * o'zgarmay qoladi.
+   */
+  private watchMovement(host: HTMLElement, frame: HTMLIFrameElement) {
+    const origin = new URL(chrome.runtime.getURL("/")).origin;
+    const message: ContentMessage = { source: "kalit-content", type: "moved" };
+    const read = () =>
+      [host, frame]
+        .map((el) => el.getBoundingClientRect())
+        .map((r) => `${r.x},${r.y},${r.width},${r.height}`)
+        .join();
+    let last = read();
+    const tick = () => {
+      const next = read();
+      if (next !== last) {
+        last = next;
+        frame.contentWindow?.postMessage(message, origin);
+      }
+      this.watchRaf = requestAnimationFrame(tick);
+    };
+    this.watchRaf = requestAnimationFrame(tick);
   }
 
   private place() {

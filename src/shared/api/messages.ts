@@ -69,3 +69,6 @@ export interface ApplyTotpMessage {
 export type OverlayMessage =
   | { source: "kalit"; type: "resize"; height: number }
   | { source: "kalit"; type: "close" };
+
+/** Content script → overlay iframe: menyu sahifada siljidi (iframe bosishni vaqtincha qabul qilmaydi). */
+export type ContentMessage = { source: "kalit-content"; type: "moved" };
