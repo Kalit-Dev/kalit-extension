@@ -10,12 +10,13 @@ const OFF_WARNING = "Parol qurilma ochiq turganda tugmasiz beriladi. Bank va aso
 
 interface Props {
   checked: boolean;
+  disabled: boolean;
   block: FillConfirmBlock | null;
   onChange: (checked: boolean) => void;
 }
 
 /** Faqat veb yozuv: autofill'da qurilma tasdig'i. */
-export function FillConfirmField({ checked, block, onChange }: Props) {
+export function FillConfirmField({ checked, disabled, block, onChange }: Props) {
   const note = block ? BLOCKED[block] : checked ? null : OFF_WARNING;
   return (
     <div className="grid gap-1.5">
@@ -23,7 +24,7 @@ export function FillConfirmField({ checked, block, onChange }: Props) {
         <Checkbox
           id="fill-confirm"
           checked={checked}
-          disabled={block !== null}
+          disabled={disabled}
           aria-describedby={note ? "fill-confirm-note" : undefined}
           onCheckedChange={(c) => onChange(c === true)}
         />

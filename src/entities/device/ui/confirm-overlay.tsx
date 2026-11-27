@@ -31,10 +31,13 @@ export function ConfirmOverlay({ centered = false }: { centered?: boolean }) {
   const progress = (remaining / pending.timeoutMs) * 100;
 
   return (
+    // Ochiq dialoglar (z-50, body'ga portal) ustida turadi. Modal dialog body'da `pointer-events: none` qo'yadi
+    // (shuning uchun `auto`) va tashqaridagi bosishda yopiladi: pointerdown document'ga yetib bormaydi.
     <div
       role="alertdialog"
       aria-live="assertive"
-      className={`fixed inset-0 z-50 flex bg-background/70 backdrop-blur-sm animate-in fade-in-0 duration-200 ${centered ? "items-center justify-center" : "items-end"}`}
+      onPointerDown={(e) => e.stopPropagation()}
+      className={`pointer-events-auto fixed inset-0 z-[60] flex bg-background/70 backdrop-blur-sm animate-in fade-in-0 duration-200 ${centered ? "items-center justify-center" : "items-end"}`}
     >
       <div
         className={`m-3 grid w-full animate-in gap-4 rounded-xl border bg-card p-5 shadow-lg duration-200 fade-in-0 ${centered ? "max-w-md zoom-in-95" : "slide-in-from-bottom-4"}`}

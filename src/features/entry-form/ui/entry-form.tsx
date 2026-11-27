@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Globe, Loader2, Lock, ShieldCheck } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link, useParams } from "react-router";
 import { toast } from "sonner";
@@ -18,7 +18,7 @@ import { Input } from "@/shared/ui/input";
 import { Segmented } from "@/shared/ui/segmented";
 import { DEFAULT_GENERATOR, generatorError, generatorParams, type GeneratorSettings } from "../model/generator-options";
 import { schema, type Values } from "../model/entry-schema";
-import { fillConfirmBlock, planUpdates } from "../model/fill-confirm";
+import { addFillConfirm, applySteps, fillConfirmBlock, fillConfirmState, planUpdates } from "../model/fill-confirm";
 import { FillConfirmField } from "./fill-confirm-field";
 import { NoteField } from "./note-field";
 import { PasswordSection } from "./password-section";
@@ -51,9 +51,17 @@ export function EntryForm({ onClose }: { onClose: () => void }) {
       clearNote: false,
       totp: "",
       clearTotp: false,
-      fillConfirm: entry?.fillConfirm !== false,
+      fillConfirm: null,
     },
   });
+  /** Forma yopilgandan (Esc, Bekor qilish, boshqa sahifa) keyin yangi so'rov yuborilmaydi. */
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   /** Tahrirlashda mavjud TOTP bor: "o'rnatilgan" holat, "Almashtirish" bosilsa kiritish maydoni ochiladi. */
   const [replacingTotp, setReplacingTotp] = useState(false);
   const { errors, isSubmitting } = form.formState;
@@ -64,8 +72,13 @@ export function EntryForm({ onClose }: { onClose: () => void }) {
   const showTotpInput = !totpInstalled || replacingTotp;
   const url = form.watch("url");
   const confirmBlock = fillConfirmBlock(firmware, editing ? (entry?.site ?? "") : (siteOf(toOrigin(url) ?? "") ?? ""));
-  // Bloklanganda saqlangan holat ko'rsatiladi (yangi yozuvda — belgilangan): hech narsa yuborilmaydi.
-  const confirmChecked = confirmBlock ? entry?.fillConfirm !== false : form.watch("fillConfirm");
+  const storedConfirm = entry?.fillConfirm !== false;
+  const confirmState = fillConfirmState({
+    secret: editing ? !!entry && isSecret(entry) : secret,
+    block: confirmBlock,
+    stored: storedConfirm,
+    choice: form.watch("fillConfirm"),
+  });
 
   if (editing && !entry) {
     return (
@@ -110,15 +123,13 @@ export function EntryForm({ onClose }: { onClose: () => void }) {
         else if (v.note !== "") patch.note = v.note;
         if (totp) patch.totp = totp;
         else if (v.clearTotp && totpInstalled) patch.totp = ""; // bo'sh = TOTP'ni o'chirish
-        const wasConfirm = entry.fillConfirm !== false;
-        const wantsConfirm = isSecret(entry) || confirmBlock ? wasConfirm : v.fillConfirm;
-        const steps = planUpdates(patch, wasConfirm, wantsConfirm);
+        const steps = planUpdates(patch, storedConfirm, confirmState.checked);
         if (steps.length === 0) {
           onClose();
           return;
         }
-        // Ketma-ket: har bir so'rov qurilmada alohida tasdiqlanadi; rad etilsa keyingisi yuborilmaydi.
-        for (const step of steps) {
+        // Ketma-ket: har bir so'rov qurilmada alohida tasdiqlanadi; rad etilsa yoki forma yopilsa keyingisi yuborilmaydi.
+        const done = await applySteps(steps, () => mounted.current, async (step) => {
           await updateEntry(entry.id, step);
           // Saqlangan maydonlar formadan olinadi: keyingi so'rov rad etilsa, qayta saqlash faqat qolganini yuboradi.
           form.setValue("password", "");
@@ -127,7 +138,8 @@ export function EntryForm({ onClose }: { onClose: () => void }) {
           form.setValue("totp", "");
           form.setValue("clearTotp", false);
           setReplacingTotp(false);
-        }
+        });
+        if (!done) return;
       } else if (v.kind === "secret") {
         if (!v.title) {
           form.setError("title", { message: "Nom kiriting" });
@@ -175,7 +187,7 @@ export function EntryForm({ onClose }: { onClose: () => void }) {
           origin,
           username: v.username,
           title: v.title || undefined,
-          ...(!confirmBlock && !v.fillConfirm ? { fillConfirm: false } : {}),
+          ...addFillConfirm(confirmState.checked),
           ...(v.note ? { note: v.note } : {}),
           ...(totp ? { totp } : {}),
           ...(v.mode === "manual" ? { password: v.password } : generatorParams(gen)),
@@ -183,7 +195,7 @@ export function EntryForm({ onClose }: { onClose: () => void }) {
       }
       form.reset(); // parol, eslatma va 2FA kaliti formada qolmasin
       toast.success("Saqlandi");
-      onClose();
+      if (mounted.current) onClose(); // yopilgan forma foydalanuvchini boshqa sahifadan qaytarmaydi
     } catch (e) {
       toast.error(describeError(e));
     }
@@ -255,7 +267,8 @@ export function EntryForm({ onClose }: { onClose: () => void }) {
 
         {!secret && (
           <FillConfirmField
-            checked={confirmChecked}
+            checked={confirmState.checked}
+            disabled={confirmState.disabled}
             block={confirmBlock}
             onChange={(c) => form.setValue("fillConfirm", c)}
           />
