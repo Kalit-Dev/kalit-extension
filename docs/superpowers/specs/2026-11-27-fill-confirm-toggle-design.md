@@ -140,8 +140,10 @@ kechiktirmasin (chiyillash uzunligidan oshmasin). Boshqa buyruqning tasdiq ekran
   "To'ldirish" taklif qilinadi. Menyu kamida 500 ms uzluksiz ko'rinib, joyidan siljimagan bo'lsagina bosish qabul
   qilinadi (sahifa menyuni kursor ostiga olib kelib qolmasin).
 - Umumiy hosting (mening qarorim): yozuv sayti o'zi umumiy suffiks bo'lsa (`github.io`, `vercel.app`, `pages.dev`;
-  `tldts` `allowPrivateDomains`), checkbox o'chiq va extension `purpose: "fill"` yubormaydi. Qolgan xavf: boshqa
-  saytlarda saqlangan domenning istalgan subdomeni tugmasiz fill oladi.
+  `tldts` `allowPrivateDomains`), checkbox o'chiq va extension `purpose: "fill"` yubormaydi. Sahifa hostining private
+  suffikslarni hisobga olgan domeni yozuv saytiga teng bo'lmasa ham (`bucket.s3.amazonaws.com` sahifasida
+  `amazonaws.com` yozuvi) `purpose: "fill"` yuborilmaydi. Qolgan xavf: boshqa saytlarda saqlangan domenning PSL'da
+  alohida ijarachi deb belgilanmagan istalgan subdomeni tugmasiz fill oladi.
 - `mock-transport` firmware bilan bir xil xulq.
 - Saqlash taklifi va import o'zgarmaydi (yangi yozuvlar tasdiq bilan).
 

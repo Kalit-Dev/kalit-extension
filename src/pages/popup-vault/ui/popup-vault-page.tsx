@@ -29,7 +29,7 @@ export function PopupVaultPage() {
   const fill = async (entry: EntryMeta) => {
     if (!tab?.origin) return;
     try {
-      const cred = await getCredential(entry.id, tab.origin, fillPurpose(entry.site));
+      const cred = await getCredential(entry.id, tab.origin, fillPurpose(entry.site, tab.origin));
       await applyToTab(tab.id, cred.username, cred.password);
       toast.success("To'ldirildi");
     } catch (e) {

@@ -32,7 +32,7 @@ export interface MatchItem {
   title?: string;
   /** v0.9: yozuvda 2FA (TOTP) bor. */
   hasTotp?: true;
-  /** v0.12: autofill tugmasiz bo'lishi kutiladi. Umumiy hosting saytidagi yozuvda qo'yilmaydi. */
+  /** v0.12: autofill tugmasiz bo'lishi kutiladi. Umumiy hosting saytidagi yozuv yoki ijarachi sahifasida qo'yilmaydi. */
   fillConfirm?: false;
 }
 

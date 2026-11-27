@@ -22,9 +22,19 @@ export function isSharedSuffixSite(site: string): boolean {
   return isPrivate === true && publicSuffix === hostname;
 }
 
-/** Autofill uchun GET_CREDENTIAL `purpose`. `site` — faqat saqlangan yozuvniki, sahifadan olinmaydi. */
-export function fillPurpose(site: string): "fill" | undefined {
-  return isSharedSuffixSite(site) ? undefined : "fill";
+/**
+ * Autofill uchun GET_CREDENTIAL `purpose`. `site` — faqat saqlangan yozuvniki, sahifadan olinmaydi; `origin` faqat
+ * cheklaydi. Sahifaning private suffikslarni hisobga olgan domeni ham `site` bo'lishi kerak: `bucket.s3.amazonaws.com`
+ * `amazonaws.com` yozuviga mos kelsa ham boshqa ijarachiniki.
+ */
+export function fillPurpose(site: string, origin: string): "fill" | undefined {
+  if (isSharedSuffixSite(site)) return undefined;
+  try {
+    const host = new URL(origin).hostname;
+    return (getDomain(host, { allowPrivateDomains: true }) ?? host) === site ? "fill" : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Foydalanuvchi kiritgan manzil → origin. `example.com` → `https://example.com`. */

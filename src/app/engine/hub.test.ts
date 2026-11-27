@@ -47,6 +47,7 @@ beforeEach(() => {
       entry("silent", "example.com", { fillConfirm: false }),
       entry("asks", "example.com"),
       entry("shared", "github.io", { fillConfirm: false }),
+      entry("cloud", "amazonaws.com", { fillConfirm: false }),
     ],
   });
 });
@@ -63,6 +64,16 @@ describe("hub: kalit:fill purpose", () => {
     expect(getCredential.mock.calls).toEqual([["shared", "https://evil.github.io", undefined]]);
   });
 
+  it("sends no purpose when the page is a tenant host under the entry's domain", async () => {
+    await fromOverlay({ type: "kalit:fill", id: "cloud" }, "https://bucket.s3.amazonaws.com/login");
+    expect(getCredential.mock.calls).toEqual([["cloud", "https://bucket.s3.amazonaws.com", undefined]]);
+  });
+
+  it('sends "fill" on an ordinary subdomain of that same entry', async () => {
+    await fromOverlay({ type: "kalit:fill", id: "cloud" }, "https://signin.amazonaws.com/");
+    expect(getCredential.mock.calls).toEqual([["cloud", "https://signin.amazonaws.com", "fill"]]);
+  });
+
   it("sends no purpose for an id that is not a saved entry", async () => {
     await fromOverlay({ type: "kalit:fill", id: "unknown", purpose: "fill" }, "https://example.com/");
     expect(getCredential.mock.calls).toEqual([["unknown", "https://example.com", undefined]]);
@@ -76,6 +87,16 @@ describe("hub: kalit:matches fillConfirm", () => {
       { id: "silent", username: "silent", title: undefined, fillConfirm: false },
       { id: "asks", username: "asks", title: undefined },
     ]);
+  });
+
+  it("does not mark an entry when the page is a tenant host under its domain", async () => {
+    const res = await fromOverlay<MatchesResponse>({ type: "kalit:matches" }, "https://bucket.s3.amazonaws.com/");
+    expect(res.entries).toStrictEqual([{ id: "cloud", username: "cloud", title: undefined }]);
+  });
+
+  it("marks it on an ordinary subdomain", async () => {
+    const res = await fromOverlay<MatchesResponse>({ type: "kalit:matches" }, "https://signin.amazonaws.com/");
+    expect(res.entries).toStrictEqual([{ id: "cloud", username: "cloud", title: undefined, fillConfirm: false }]);
   });
 
   it("does not mark an entry saved on a shared hosting suffix", async () => {

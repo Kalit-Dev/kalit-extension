@@ -74,7 +74,7 @@ async function handle(
       const state =
         device.phase === "unlocked" ? "unlocked" : device.phase === "disconnected" ? "disconnected" : "locked";
       const siteEntries =
-        state === "unlocked" && site
+        state === "unlocked" && site && origin
           ? device.entries
               .filter((e) => e.site === site)
               .map(({ id, username, title, hasTotp, fillConfirm, site: entrySite }) => ({
@@ -82,7 +82,7 @@ async function handle(
                 username,
                 title,
                 ...(hasTotp ? { hasTotp: true as const } : {}),
-                ...(fillConfirm === false && fillPurpose(entrySite) ? { fillConfirm } : {}),
+                ...(fillConfirm === false && fillPurpose(entrySite, origin) === "fill" ? { fillConfirm } : {}),
               }))
           : [];
       const entries = msg.passwordOnly ? pickByUsername(siteEntries, usernames.get(tab.id, site)) : siteEntries;
@@ -92,7 +92,7 @@ async function handle(
     case "kalit:fill": {
       if (!fromOverlay || !origin) return { ok: false, error: "INTERNAL" } satisfies HubResult;
       const entry = device.entries.find((e) => e.id === msg.id);
-      const cred = await device.getCredential(msg.id, origin, entry && fillPurpose(entry.site));
+      const cred = await device.getCredential(msg.id, origin, entry && fillPurpose(entry.site, origin));
       await applyToTab(tab.id, cred.username, cred.password);
       if (site) filled.set(tab.id, { site, username: cred.username, hash: passwordHash(cred.password), at: Date.now() });
       return { ok: true } satisfies HubResult;
