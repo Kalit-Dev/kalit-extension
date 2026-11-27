@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { addFillConfirm, applySteps, fillConfirmBlock, fillConfirmState, planUpdates, type FillConfirmInput } from "./fill-confirm";
+import {
+  addFillConfirm,
+  applySteps,
+  describeSaveError,
+  fillConfirmBlock,
+  fillConfirmNote,
+  fillConfirmState,
+  PartialSaveError,
+  planUpdates,
+  type FillConfirmInput,
+} from "./fill-confirm";
 
 /** Tahrirlashda yuboriladigan so'rovlar: `stored` — yozuvning hozirgi holati. */
 const sent = (input: FillConfirmInput, patch: object = {}) => planUpdates(patch, input.stored, fillConfirmState(input).checked);
@@ -148,6 +158,53 @@ describe("applySteps", () => {
       }),
     ).rejects.toThrow("USER_REJECTED");
     expect(tried).toEqual([1]);
+  });
+
+  it("a later step rejected after an earlier one was saved reports the partial save", async () => {
+    const saved: number[] = [];
+    const err = await applySteps([1, 2], () => true, async (s) => {
+      if (s === 2) throw "USER_REJECTED";
+      saved.push(s);
+    }).catch((e: unknown) => e);
+    expect(saved).toEqual([1]);
+    expect(err).toBeInstanceOf(PartialSaveError);
+    expect((err as PartialSaveError).reason).toBe("USER_REJECTED");
+  });
+});
+
+describe("describeSaveError", () => {
+  it("a plain failure is described as usual", () => {
+    expect(describeSaveError("USER_REJECTED")).toBe("Qurilmada rad etildi");
+  });
+
+  it("a partial save also says the other changes were saved", () => {
+    expect(describeSaveError(new PartialSaveError("USER_REJECTED"))).toBe(
+      "Qurilmada rad etildi. Boshqa o'zgarishlar saqlandi, tasdiq sozlamasi o'zgarmadi.",
+    );
+  });
+});
+
+describe("fillConfirmNote", () => {
+  it("a disabled box shows why it is blocked", () => {
+    expect(fillConfirmNote({ block: "shared-host", checked: true, disabled: true })).toBe("shared-host");
+    expect(fillConfirmNote({ block: "firmware", checked: true, disabled: true })).toBe("firmware");
+  });
+
+  it("an enabled unchecked shared-host box shows the off warning, not the block text", () => {
+    expect(fillConfirmNote({ block: "shared-host", checked: false, disabled: false })).toBe("off");
+  });
+
+  it("an enabled checked shared-host box shows nothing", () => {
+    expect(fillConfirmNote({ block: "shared-host", checked: true, disabled: false })).toBeNull();
+  });
+
+  it("an ordinary box warns only when unchecked", () => {
+    expect(fillConfirmNote({ block: null, checked: false, disabled: false })).toBe("off");
+    expect(fillConfirmNote({ block: null, checked: true, disabled: false })).toBeNull();
+  });
+
+  it("a disabled box without a block (secret entry) shows nothing", () => {
+    expect(fillConfirmNote({ block: null, checked: true, disabled: true })).toBeNull();
   });
 });
 

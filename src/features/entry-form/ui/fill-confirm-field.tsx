@@ -1,6 +1,6 @@
 import { Checkbox } from "@/shared/ui/checkbox";
 import { Label } from "@/shared/ui/label";
-import type { FillConfirmBlock } from "../model/fill-confirm";
+import { fillConfirmNote, type FillConfirmBlock } from "../model/fill-confirm";
 
 const BLOCKED: Record<FillConfirmBlock, string> = {
   firmware: "Buning uchun qurilma firmware'ini 1.4.0 yoki yangisiga yangilang.",
@@ -17,7 +17,8 @@ interface Props {
 
 /** Faqat veb yozuv: autofill'da qurilma tasdig'i. */
 export function FillConfirmField({ checked, disabled, block, onChange }: Props) {
-  const note = block ? BLOCKED[block] : checked ? null : OFF_WARNING;
+  const kind = fillConfirmNote({ block, checked, disabled });
+  const note = kind === null ? null : kind === "off" ? OFF_WARNING : BLOCKED[kind];
   return (
     <div className="grid gap-1.5">
       <div className="flex items-center gap-2">

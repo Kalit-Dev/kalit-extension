@@ -8,7 +8,6 @@ import { useDevice } from "@/entities/device";
 import { EntryAvatar, isSecret } from "@/entities/entry";
 import { bytesToBase64 } from "@/shared/api/device/backup";
 import { siteOf, toOrigin } from "@/shared/lib/domain";
-import { describeError } from "@/shared/lib/errors";
 import { parseTotpInput, TotpInputError } from "@/shared/lib/totp";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
@@ -18,7 +17,14 @@ import { Input } from "@/shared/ui/input";
 import { Segmented } from "@/shared/ui/segmented";
 import { DEFAULT_GENERATOR, generatorError, generatorParams, type GeneratorSettings } from "../model/generator-options";
 import { schema, type Values } from "../model/entry-schema";
-import { addFillConfirm, applySteps, fillConfirmBlock, fillConfirmState, planUpdates } from "../model/fill-confirm";
+import {
+  addFillConfirm,
+  applySteps,
+  describeSaveError,
+  fillConfirmBlock,
+  fillConfirmState,
+  planUpdates,
+} from "../model/fill-confirm";
 import { FillConfirmField } from "./fill-confirm-field";
 import { NoteField } from "./note-field";
 import { PasswordSection } from "./password-section";
@@ -197,7 +203,7 @@ export function EntryForm({ onClose }: { onClose: () => void }) {
       toast.success("Saqlandi");
       if (mounted.current) onClose(); // yopilgan forma foydalanuvchini boshqa sahifadan qaytarmaydi
     } catch (e) {
-      toast.error(describeError(e));
+      toast.error(describeSaveError(e));
     }
   });
 

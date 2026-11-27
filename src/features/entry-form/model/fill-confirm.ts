@@ -1,5 +1,6 @@
 import { supportsFillConfirm } from "@/shared/api/device/protocol";
 import { isSharedSuffixSite } from "@/shared/lib/domain";
+import { describeError } from "@/shared/lib/errors";
 
 export type FillConfirmBlock = "firmware" | "shared-host";
 
@@ -32,11 +33,47 @@ export function addFillConfirm(checked: boolean): { fillConfirm?: false } {
   return checked ? {} : { fillConfirm: false };
 }
 
-/** So'rovlarni ketma-ket yuboradi; forma yopilgan bo'lsa qolganlari yuborilmaydi (`false` qaytadi). */
+/**
+ * Checkbox ostidagi izoh. Bloklash sababi faqat checkbox o'chirilgan (disabled) bo'lsa; yoqiq, belgilanmagan
+ * checkbox (masalan, umumiy hostingdagi allaqachon o'chiq yozuv) — "tasdiqsiz" ogohlantirishi.
+ */
+export function fillConfirmNote({ block, checked, disabled }: { block: FillConfirmBlock | null; checked: boolean; disabled: boolean }): FillConfirmBlock | "off" | null {
+  if (disabled) return block;
+  return checked ? null : "off";
+}
+
+/** Oldingi qadam(lar) saqlangandan keyin keyingi qadam rad etildi. `reason` — asl xato. */
+export class PartialSaveError extends Error {
+  constructor(readonly reason: unknown) {
+    super("PARTIAL_SAVE");
+  }
+}
+
+/**
+ * Saqlash xatosi matni: qisman saqlanganda boshqa o'zgarishlar saqlangani ham aytiladi. `planUpdates` da ikkinchi
+ * qadam faqat tasdiqni o'chirish bo'ladi — rad etilgani shu.
+ */
+export function describeSaveError(e: unknown): string {
+  if (e instanceof PartialSaveError) {
+    return `${describeError(e.reason)}. Boshqa o'zgarishlar saqlandi, tasdiq sozlamasi o'zgarmadi.`;
+  }
+  return describeError(e);
+}
+
+/**
+ * So'rovlarni ketma-ket yuboradi; forma yopilgan bo'lsa qolganlari yuborilmaydi (`false` qaytadi). Birinchi qadam
+ * rad etilsa xato o'zgarishsiz uzatiladi; keyingisi rad etilsa — `PartialSaveError` (oldingilari saqlangan).
+ */
 export async function applySteps<S>(steps: readonly S[], isOpen: () => boolean, save: (step: S) => Promise<void>): Promise<boolean> {
+  let saved = 0;
   for (const step of steps) {
     if (!isOpen()) return false;
-    await save(step);
+    try {
+      await save(step);
+    } catch (e) {
+      throw saved > 0 ? new PartialSaveError(e) : e;
+    }
+    saved++;
   }
   return true;
 }
