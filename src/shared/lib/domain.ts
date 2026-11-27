@@ -1,4 +1,4 @@
-import { getDomain } from "tldts";
+import { getDomain, parse } from "tldts";
 
 const ALLOWED_PROTOCOLS = new Set(["https:", "http:"]);
 
@@ -11,6 +11,20 @@ export function siteOf(url: string): string | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * Yozuv sayti o'zi umumiy hosting suffiksimi (`github.io`, `vercel.app`; PSL private bo'limi). Bunday yozuv istalgan
+ * ijarachining subdomeniga mos keladi.
+ */
+export function isSharedSuffixSite(site: string): boolean {
+  const { hostname, publicSuffix, isPrivate } = parse(site, { allowPrivateDomains: true });
+  return isPrivate === true && publicSuffix === hostname;
+}
+
+/** Autofill uchun GET_CREDENTIAL `purpose`. `site` — faqat saqlangan yozuvniki, sahifadan olinmaydi. */
+export function fillPurpose(site: string): "fill" | undefined {
+  return isSharedSuffixSite(site) ? undefined : "fill";
 }
 
 /** Foydalanuvchi kiritgan manzil → origin. `example.com` → `https://example.com`. */

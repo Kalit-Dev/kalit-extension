@@ -54,7 +54,8 @@ interface DeviceStore {
   onboard(masterPassword: string): Promise<void>;
   unlock(masterPassword: string): Promise<void>;
   lock(): Promise<void>;
-  getCredential(id: string, origin: string): Promise<Credential>;
+  /** v0.12: `purpose: "fill"` faqat sahifaga haqiqiy autofill'dan; parolni ko'rsatish/nusxalash yubormaydi. */
+  getCredential(id: string, origin: string, purpose?: "fill"): Promise<Credential>;
   /** `site` ni store o'zi hisoblaydi (tldts); qurilma uni origin'ga qarshi tekshiradi. */
   /** Web: `site` ni store hisoblaydi. Secret (`kind: "secret"`): origin/site yo'q. */
   /** `totp` — base64 (engine <-> popup JSON); xom urug' bayt 10..64. */
@@ -307,8 +308,9 @@ export const useDevice = create<DeviceStore>()((set, get) => {
       set((st) => ({ phase: "locked", entries: [], pending: null, status: st.status && { ...st.status, state: "LOCKED" } }));
     },
 
-    getCredential(id, origin) {
-      return client().call("GET_CREDENTIAL", { id, origin });
+    getCredential(id, origin, purpose) {
+      // chrome.runtime JSON orqali `undefined` argument `null` bo'lib keladi: faqat aniq "fill" yuboriladi.
+      return client().call("GET_CREDENTIAL", { id, origin, ...(purpose === "fill" ? { purpose } : {}) });
     },
 
     revealSecret(id) {

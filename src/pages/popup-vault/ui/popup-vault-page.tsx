@@ -5,6 +5,7 @@ import { useDevice } from "@/entities/device";
 import { isSecret, matchesQuery, SiteAvatar } from "@/entities/entry";
 import { applyToTab } from "@/features/fill-credential";
 import type { EntryMeta } from "@/shared/api/device/protocol";
+import { fillPurpose } from "@/shared/lib/domain";
 import { describeError } from "@/shared/lib/errors";
 import { useActiveTab } from "@/shared/lib/hooks/use-active-tab";
 import { Button } from "@/shared/ui/button";
@@ -28,7 +29,7 @@ export function PopupVaultPage() {
   const fill = async (entry: EntryMeta) => {
     if (!tab?.origin) return;
     try {
-      const cred = await getCredential(entry.id, tab.origin);
+      const cred = await getCredential(entry.id, tab.origin, fillPurpose(entry.site));
       await applyToTab(tab.id, cred.username, cred.password);
       toast.success("To'ldirildi");
     } catch (e) {

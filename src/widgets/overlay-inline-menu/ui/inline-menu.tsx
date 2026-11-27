@@ -1,11 +1,12 @@
 import { ChevronRight, Lock, ShieldCheck } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ConfirmWait } from "@/entities/device";
 import { Logo } from "@/shared/ui/logo";
 import { CONFIRM_TIMEOUT_MS } from "@/shared/api/device/protocol";
 import { describeError } from "@/shared/lib/errors";
 import type { HubResult, MatchesResponse, MatchItem } from "@/shared/api/messages";
 import { closeOverlay, hub } from "@/shared/api/overlay-bridge";
+import { SILENT_WAIT_DELAY_MS, withDelayedWait } from "../model/delayed-wait";
 
 type View =
   | { kind: "loading" }
@@ -23,13 +24,25 @@ export function InlineMenu({ otp = false }: { otp?: boolean }) {
       .catch((e: unknown) => setView({ kind: "error", message: describeError(e) }));
   }, []);
 
+  /** Tugmasiz fill'da ro'yxat bir muddat ko'rinib turadi: ikkinchi bosish ikkinchi so'rov yubormasin. */
+  const busy = useRef(false);
+
   const pick = async (entry: MatchItem) => {
-    setView({ kind: "waiting", entry, expiresAt: Date.now() + CONFIRM_TIMEOUT_MS });
+    if (busy.current) return;
+    busy.current = true;
+    // `expiresAt` bosish paytidan: qurilma taymeri so'rov bilan boshlanadi, ekran kechroq chiqsa ham.
+    const waiting: View = { kind: "waiting", entry, expiresAt: Date.now() + CONFIRM_TIMEOUT_MS };
+    const showWait = () => setView(waiting);
+    const silent = !otp && entry.fillConfirm === false;
+    if (!silent) showWait();
     try {
-      await hub<HubResult>({ type: otp ? "kalit:totp" : "kalit:fill", id: entry.id });
+      const request = hub<HubResult>({ type: otp ? "kalit:totp" : "kalit:fill", id: entry.id });
+      await (silent ? withDelayedWait(request, showWait, SILENT_WAIT_DELAY_MS) : request);
       closeOverlay();
     } catch (e) {
       setView({ kind: "error", message: describeError(e) });
+    } finally {
+      busy.current = false;
     }
   };
 

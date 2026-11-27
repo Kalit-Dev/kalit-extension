@@ -37,10 +37,10 @@ const unsubs: (() => void)[] = [];
  * and picks the host-local pairing code when the engine offers pair choices.
  */
 function autoPress(device: MockTransport) {
-  useDevice.getState().client!.onEvent((e) => {
-    if (e.event === "CONFIRM_PENDING") queueMicrotask(() => device.press("short"));
-  });
   unsubs.push(
+    useDevice.getState().client!.onEvent((e) => {
+      if (e.event === "CONFIRM_PENDING") queueMicrotask(() => device.press("short"));
+    }),
     useDevice.subscribe((s, prev) => {
       if (s.pairChoices && !prev.pairChoices) queueMicrotask(() => void useDevice.getState().pairChoose(useDevice.getState().pairingCode));
     }),
@@ -284,6 +284,45 @@ describe("device store: v0.7 device auto-lock and paging", () => {
     await useDevice.getState().refresh();
     expect(useDevice.getState().entries).toHaveLength(40);
     expect(new Set(useDevice.getState().entries.map((e) => e.id)).size).toBe(40);
+  });
+});
+
+describe("device store: v0.12 button-free fill", () => {
+  const ORIGIN = "https://example.com";
+
+  /** Tasdig'i o'chirilgan bitta yozuv; keyin tugma umuman bosilmaydi, faqat hodisalar yig'iladi. */
+  async function unconfirmedEntry() {
+    const device = new MockTransport({ fast: true });
+    plugged.current = device;
+    await useDevice.getState().connect("usb");
+    autoPress(device);
+    await useDevice.getState().pair();
+    await useDevice.getState().onboard(MASTER);
+    await useDevice.getState().refresh();
+    const { id } = await useDevice.getState().addEntry({ origin: ORIGIN, username: "ali", password: "pw", fillConfirm: false });
+
+    unsubs.splice(0).forEach((u) => u()); // bundan keyin tugma o'zi bosilmaydi
+    const events: string[] = [];
+    useDevice.getState().client!.onEvent((e) => events.push(e.event));
+    return { device, id, events };
+  }
+
+  it('purpose "fill" releases an unconfirmed entry without a button press', async () => {
+    const { id, events } = await unconfirmedEntry();
+    expect(await useDevice.getState().getCredential(id, ORIGIN, "fill")).toEqual({ username: "ali", password: "pw" });
+    expect(events).toEqual([]);
+    expect(useDevice.getState().pending).toBeNull();
+  });
+
+  // chrome.runtime JSON `undefined` argumentni `null` qilib yetkazadi.
+  it.each([undefined, null])("without a purpose (%s) the device asks for the button and no purpose is sent", async (purpose) => {
+    const { device, id } = await unconfirmedEntry();
+    const sent = vi.spyOn(useDevice.getState().client!, "call");
+    const p = useDevice.getState().getCredential(id, ORIGIN, purpose as undefined);
+    await vi.waitFor(() => expect(useDevice.getState().pending).toMatchObject({ action: "fill", username: "ali" }));
+    expect(sent.mock.calls[0]).toStrictEqual(["GET_CREDENTIAL", { id, origin: ORIGIN }]);
+    device.press("short");
+    expect(await p).toEqual({ username: "ali", password: "pw" });
   });
 });
 

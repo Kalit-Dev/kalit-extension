@@ -1,4 +1,4 @@
-import { siteOf } from "@/shared/lib/domain";
+import { fillPurpose, siteOf } from "@/shared/lib/domain";
 import { errorCode } from "@/shared/lib/errors";
 import {
   HubRequest,
@@ -77,7 +77,13 @@ async function handle(
         state === "unlocked" && site
           ? device.entries
               .filter((e) => e.site === site)
-              .map(({ id, username, title, hasTotp }) => ({ id, username, title, ...(hasTotp ? { hasTotp: true as const } : {}) }))
+              .map(({ id, username, title, hasTotp, fillConfirm, site: entrySite }) => ({
+                id,
+                username,
+                title,
+                ...(hasTotp ? { hasTotp: true as const } : {}),
+                ...(fillConfirm === false && fillPurpose(entrySite) ? { fillConfirm } : {}),
+              }))
           : [];
       const entries = msg.passwordOnly ? pickByUsername(siteEntries, usernames.get(tab.id, site)) : siteEntries;
       return { state, site, entries } satisfies MatchesResponse;
@@ -85,7 +91,8 @@ async function handle(
 
     case "kalit:fill": {
       if (!fromOverlay || !origin) return { ok: false, error: "INTERNAL" } satisfies HubResult;
-      const cred = await device.getCredential(msg.id, origin);
+      const entry = device.entries.find((e) => e.id === msg.id);
+      const cred = await device.getCredential(msg.id, origin, entry && fillPurpose(entry.site));
       await applyToTab(tab.id, cred.username, cred.password);
       if (site) filled.set(tab.id, { site, username: cred.username, hash: passwordHash(cred.password), at: Date.now() });
       return { ok: true } satisfies HubResult;

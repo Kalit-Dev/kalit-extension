@@ -31,7 +31,8 @@ interface DeviceStore extends EngineSnapshot {
   onboard(masterPassword: string): Promise<void>;
   unlock(masterPassword: string): Promise<void>;
   lock(): Promise<void>;
-  getCredential(id: string, origin: string): Promise<Credential>;
+  /** v0.12: `purpose: "fill"` faqat sahifaga haqiqiy autofill'dan; parolni ko'rsatish/nusxalash yubormaydi. */
+  getCredential(id: string, origin: string, purpose?: "fill"): Promise<Credential>;
   /** `totp` — base64 urug' (JSON chegarasidan o'tishi uchun). */
   addEntry(params: (Omit<AddWebEntryParams, "site" | "totp"> | Omit<AddSecretEntryParams, "totp">) & { totp?: string }): Promise<EntryMeta>;
   revealSecret(id: string): Promise<{ username: string; password: string }>;
@@ -118,7 +119,7 @@ export const useDevice = create<DeviceStore>()((set) => {
     onboard: (masterPassword) => call("onboard", masterPassword),
     unlock: (masterPassword) => call("unlock", masterPassword),
     lock: () => call("lock"),
-    getCredential: (id, origin) => call<Credential>("getCredential", id, origin),
+    getCredential: (id, origin, purpose) => call<Credential>("getCredential", id, origin, ...(purpose ? [purpose] : [])),
     revealSecret: (id) => call<{ username: string; password: string }>("revealSecret", id),
     getNote: (id) => call<string>("getNote", id),
     getTotp: (id, origin) => call<TotpCode>("getTotp", id, origin),
