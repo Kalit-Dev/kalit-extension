@@ -25,7 +25,7 @@ Xavfsizlik va maxfiylik
 • Parollar faqat qurilmada saqlanadi; extension ularni diskka yozmaydi.
 • Qurilma bilan aloqa Noise_XX shifrlangan kanal orqali.
 • Parolni ko'rsatish, saqlash, o'chirish qurilmada tugma bilan tasdiqlanadi. Autofill'da ham tasdiq standart holat; uni faqat alohida veb yozuv uchun o'zingiz o'chirasiz.
-• Tasdiq o'chirilsa, qurilma ochiq turganda parol tugmasiz beriladi (qurilma har safar bildiradi): egallangan kompyuter, saqlangan saytning subdomenlari yoki zararli sahifa bundan foydalanishi mumkin. Bank va asosiy pochta uchun tasdiqni yoqiq qoldiring.
+• Tasdiq o'chirilsa, qurilma ochiq turganda parol tugmasiz beriladi (qurilma har safar bildiradi). Bundan egallangan kompyuter yoki o'g'irlangan ulanish kaliti, saqlangan saytning subdomenlari (Public Suffix List'da yo'q ijarachi hostlar ham) va saqlangan saytning o'z origin'idagi zararli sahifa foydalanishi mumkin. Bank va asosiy pochta uchun tasdiqni yoqiq qoldiring.
 • Serverlar, analitika, kuzatuv yo'q. Hech qanday ma'lumot kompyuteringizdan chiqmaydi.
 
 Talablar: Kalit qurilmasi (ESP32), USB kabel, Chrome 116+. Firmware: github.com/Kalit-Dev/kalit-firmware
@@ -33,7 +33,7 @@ Talablar: Kalit qurilmasi (ESP32), USB kabel, Chrome 116+. Firmware: github.com/
 ## English listing (optional second language)
 Name: Kalit — Hardware Password Manager
 Short description (max 132): Your passwords stay on your own device. A button on the device guards sign-ins. (Kalit device required)
-Long description: Kalit keeps your passwords on an ESP32 hardware device instead of in the browser. The extension talks to it over USB (Web Serial) through an encrypted Noise_XX channel. Saving, deleting, revealing a secret, import and backup need a physical button press on the device (an import or restore is confirmed once). Autofill needs one too by default; you can turn that confirmation off for individual website entries (firmware 1.4.0+). The device then releases that password without a button while unlocked and signals each such fill; a compromised computer, a subdomain of the saved site or a hostile page could abuse this, so keep confirmation on for banking and your primary email. Encrypted backups are created on the device. No servers, no analytics, no tracking. Requires a Kalit device, a USB cable and Chrome 116+. Firmware: github.com/Kalit-Dev/kalit-firmware
+Long description: Kalit keeps your passwords on an ESP32 hardware device instead of in the browser. The extension talks to it over USB (Web Serial) through an encrypted Noise_XX channel. Saving, deleting, revealing a secret, import and backup need a physical button press on the device (an import or restore is confirmed once). Autofill needs one too by default; you can turn that confirmation off for individual website entries (firmware 1.4.0+). The device then releases that password without a button while unlocked and signals each such fill; a compromised computer or stolen host key, a subdomain of the saved site (including tenant hosts missing from the Public Suffix List) or a hostile page on the saved site's own origin could abuse this, so keep confirmation on for banking and your primary email. Encrypted backups are created on the device. No servers, no analytics, no tracking. Requires a Kalit device, a USB cable and Chrome 116+. Firmware: github.com/Kalit-Dev/kalit-firmware
 
 ## Assets (all in docs/store/, sources in docs/store/src/)
 - Icon 128x128: public/icons/icon-128.png

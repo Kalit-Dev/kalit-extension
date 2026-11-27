@@ -12,6 +12,9 @@
    icon 128x128, public privacy policy URL (`docs/PRIVACY.md`), permission justifications (`docs/PERMISSIONS.md`).
 6. Upload the zip in the Chrome Web Store dashboard, fill the privacy form from `docs/PERMISSIONS.md`, submit for review.
 7. Tag the release in git (`v<version>`) and attach the zip to the GitHub release.
+8. Order with firmware 1.4.0: publish this extension release (pairing button stage, fill confirmation toggle) before
+   firmware 1.4.0, because an older extension times out during the 1.4.0 pairing button stage and shows no hint to
+   press the device button.
 
 ## Firmware update (Firmware page)
 

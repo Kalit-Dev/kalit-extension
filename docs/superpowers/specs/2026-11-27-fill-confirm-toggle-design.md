@@ -92,7 +92,8 @@ Qurilma qoidalari:
    yuboradi (ikki bosish).
 3. Qayta yoqish va o'chiq yozuvni boshqa tahrirlash oddiy `"update"` tasdig'i bilan; ko'rsatilmagan sozlama saqlanadi.
 4. `secret` yozuvda `fillConfirm: false` → `INVALID_STATE`.
-5. Import sessiyasida `fillConfirm: false` → `INVALID_STATE` (bitta tasdiq bilan ko'p yozuv o'chib qolmasin).
+5. Import sessiyasida `ADD_ENTRY` `fillConfirm: false` bilan → `INVALID_STATE` (bitta tasdiq bilan ko'p yozuv o'chib
+   qolmasin). Sessiya davomidagi `UPDATE_ENTRY` bunga kirmaydi: o'chirish baribir o'z `"unconfirm"` tugmasini so'raydi.
 6. `fillConfirm` yolg'iz o'zi ham UPDATE uchun yetarli o'zgarish.
 
 ### Pairing: tugma bosqichi
@@ -131,7 +132,11 @@ kechiktirmasin (chiyillash uzunligidan oshmasin). Boshqa buyruqning tasdiq ekran
   olib tashlansa ostida ogohlantirish: parol qurilma ochiq turganda tugmasiz beriladi; bank va asosiy pochta uchun
   yoqiq qoldiring.
 - Firmware < 1.4.0 yoki versiya o'qilmasa checkbox o'chiq (disabled), yonida firmware'ni yangilash izohi.
-- Inline menu va popup "To'ldirish" `purpose: "fill"` yuboradi; `revealPassword` yubormaydi.
+- Inline menu va popup "To'ldirish" `purpose: "fill"` yuboradi; `revealPassword` yubormaydi. Inline menyuda hub
+  `purpose: "fill"` ni faqat overlay `guarded: true` (tugmasiz yozuv tanlovi click guard'dan o'tgan) yuborganda va
+  yozuv sayti/origin ruxsat berganda so'raydi; engine store ham id va sayt/origin'ni qayta tekshiradi.
+- To'ldirish bosish paytidagi origin'ga bog'langan: content script `location.origin` boshqa bo'lsa to'ldirmaydi va
+  xato qaytaradi (popup va inline menyu "Bu sahifani to'ldirib bo'lmaydi" ko'rsatadi).
 - Inline menu tugmasiz yozuvda "tugmani bosing" kutish ekranini ko'rsatmaydi; qurilma baribir `CONFIRM_PENDING`
   yuborsa, ko'rsatadi.
 - Clickjacking himoyasi (mening qarorim): tugma endi ikkinchi to'siq emas, shuning uchun tugmasiz yozuvni inline
@@ -140,8 +145,8 @@ kechiktirmasin (chiyillash uzunligidan oshmasin). Boshqa buyruqning tasdiq ekran
   "To'ldirish" taklif qilinadi. Menyu kamida 500 ms uzluksiz ko'rinib, siljishi aniqlanmagan bo'lsagina bosish qabul
   qilinadi (maqsad: sahifa menyuni kursor ostiga olib kelib qolmasin). Qolgan xavf: sahifa `overlay.html`ni o'zi
   iframe'ga joylasa, siljish haqida xabar kelmaydi, shuning uchun menyuning yashirilgani yoki yopilgani aniqlanadi,
-  joyidan siljitilgani esa aniqlanmaydi. Oddiy holatda ham sahifa siljishni har kadrdagi tekshiruvdan yashira oladi
-  (tekshiruvdan oldin menyuni joyiga qaytarib, keyin yana siljitadi), shuning uchun "siljimagan" qoidasi faqat buni
+  joyidan siljitilgani esa aniqlanmaydi. Menyuni Kalit o'zi joylagan bo'lsa ham sahifa siljishni har kadrdagi
+  tekshiruvdan yashira oladi (tekshiruvdan oldin menyuni joyiga qaytarib, keyin yana siljitadi), shuning uchun "siljimagan" qoidasi faqat buni
   maxsus aylanib o'tmaydigan sahifalarni to'xtatadi; muhim hisoblarda tasdiqni yoqiq qoldirish kerak.
 - Umumiy hosting (mening qarorim): yozuv sayti o'zi umumiy suffiks bo'lsa (`github.io`, `vercel.app`, `pages.dev`;
   `tldts` `allowPrivateDomains`), checkbox o'chiq va extension `purpose: "fill"` yubormaydi. Sahifa hostining private

@@ -21,6 +21,7 @@ Firmware >= 0.4.0. Maqsad: ommaviy import uchun BITTA qurilma tasdig'i.
 ## Sessiya
 
 - `ADD_ENTRY` (web yoki secret, parametrlar o'zgarmagan) har chaqiruvda tugma so'ramaydi (`CONFIRM_PENDING` yo'q), `count` martagacha.
+  (v0.12 dan: `fillConfirm: false` bilan `ADD_ENTRY` sessiyada `INVALID_STATE` — [protocol-v0.12.md](protocol-v0.12.md).)
 - Faqat `ADD_ENTRY` ta'sirlanadi: `GET_CREDENTIAL`, `DELETE_ENTRY`, `UPDATE_ENTRY`, `REVEAL_SECRET`, `CHANGE_MASTER`, `REVOKE_HOST` avvalgidek tugma talab qiladi (`CHANGE_MASTER` sessiyani tugatmaydi).
 - Yozuv bo'yicha xatolar (`INVALID_STATE`, `ORIGIN_MISMATCH`, ...) sessiyani tugatmaydi va hisobni sarflamaydi.
 - Sessiya tugaydi: `count` ta muvaffaqiyatli qo'shilganda, qabul qilinganidan 120 s o'tganda, `IMPORT_END`, `LOCK`, ulanish yopilishi/reset, wipe.

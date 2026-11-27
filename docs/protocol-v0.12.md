@@ -30,8 +30,9 @@ versiyani extension o'zi tekshirishi shart.
    `now` o'zgarish hisoblanmaydi. Formada ikkalasi o'zgarsa extension ikki so'rov yuboradi (ikki bosish).
 3. Qayta yoqish va o'chiq yozuvni boshqa tahrirlash oddiy `"update"` tasdig'i bilan; ko'rsatilmagan sozlama saqlanadi.
 4. `secret` yozuvda `fillConfirm: false` → `INVALID_STATE`.
-5. Import sessiyasida `fillConfirm: false` → `INVALID_STATE` (bitta tasdiq bilan ko'p yozuv o'chib qolmasin); sessiya
-   va qolgan son o'zgarmaydi.
+5. Import sessiyasida `ADD_ENTRY` `fillConfirm: false` bilan → `INVALID_STATE` (bitta tasdiq bilan ko'p yozuv o'chib
+   qolmasin); sessiya va qolgan son o'zgarmaydi. Sessiya davomidagi `UPDATE_ENTRY` bu qoidaga kirmaydi: unda
+   o'chirish baribir o'z `"unconfirm"` tugma bosqichidan o'tadi (2-qoida).
 6. `fillConfirm` yolg'iz o'zi ham `UPDATE_ENTRY` uchun yetarli o'zgarish ("kamida bitta maydon" qoidasiga kiradi).
 
 2–5 qoidalardagi `INVALID_STATE` tasdiq so'ralmasdan oldin qaytariladi.

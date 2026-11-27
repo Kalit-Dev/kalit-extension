@@ -66,7 +66,7 @@ So'ng `chrome://extensions` → **Load unpacked** → `dist/` papkasi.
 - **Parollar kompyuterda saqlanmaydi.** Extension'da faqat metadata (sayt, login, nom) xotirada turadi. Parol, eslatma va
   2FA kodi faqat kerak bo'lgan lahzada olinadi va state bilan birga o'chadi.
 - **Sezgir amallar qurilmada tugma bilan tasdiqlanadi** (parolni olish va ko'rsatish, saqlash, o'chirish, yangilash,
-  eslatma, 2FA kodi, yangi kompyuterni ulash). Tasdiq 10 soniya kutadi, so'ng rad etiladi. Import, zaxira va tiklash
+  eslatma, 2FA kodi, yangi kompyuterni ulash — oxirgisi firmware 1.4.0+ da). Tasdiq 10 soniya kutadi, so'ng rad etiladi. Import, zaxira va tiklash
   bitta tasdiq bilan ishlaydi. Autofill'da ham tasdiq har bir yozuvda standart holatda yoqiq; faqat uni alohida veb
   yozuv uchun [o'chirish mumkin](#tugmasiz-autofill-va-qolgan-xavf).
 - **Shifrlangan kanal.** Extension va qurilma orasida `Noise_XX_25519_ChaChaPoly_SHA256`; xabarlar CBOR.
