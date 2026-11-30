@@ -4,7 +4,7 @@
 Bu repo uning Chrome/Brave (Manifest V3) extension'i: qurilma bilan USB orqali gaplashadi, login formalarni to'ldiradi
 va to'liq boshqaruv sahifasini beradi. Qurilma dasturi: [kalit-firmware](https://github.com/Kalit-Dev/kalit-firmware).
 
-> **Holat:** versiya 1.1.0. Loyiha hali dev-grade: qurilma oqimi (juftlash, ochish, to'ldirish, zaxira) to'liq apparatda
+> **Holat:** versiya 1.2.0. Loyiha hali dev-grade: qurilma oqimi (juftlash, ochish, to'ldirish, zaxira) to'liq apparatda
 > sinab bo'linmagan. **Haqiqiy, muhim parollar uchun ishlatmang.** Aloqa faqat USB orqali; Bluetooth ko'zda tutilmagan.
 
 ## Mundarija
